@@ -28,8 +28,12 @@ type webResponse struct {
 
 func newWebHarness(t *testing.T) *webHarness {
 	t.Helper()
+	return newWebHarnessWith(t, newHarness(t))
+}
 
-	h := newHarness(t)
+func newWebHarnessWith(t *testing.T, h *harness) *webHarness {
+	t.Helper()
+
 	user, err := portal.NewUser(portal.UserOptions{
 		Service:      h.service,
 		Store:        h.db,
@@ -49,6 +53,7 @@ func newWebHarness(t *testing.T) *webHarness {
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", api.Handler())
+	mux.Handle("/api/auth/", api.Handler())
 	mux.Handle("/admin", admin.Handler())
 	mux.Handle("/admin/", admin.Handler())
 	mux.Handle("/", user.Handler())
@@ -369,7 +374,7 @@ func TestPeeringJourneyAcrossPortalAndAdmin(t *testing.T) {
 		"password":         {"bobsecret12"},
 		"confirm_password": {"bobsecret12"},
 	}, nil)
-	if registered.status != http.StatusSeeOther || registered.location != "/portal" {
+	if registered.status != http.StatusSeeOther || registered.location != "/portal?registered=1" {
 		t.Fatalf("register = %d %q %s", registered.status, registered.location, registered.body)
 	}
 	bobCookie := registered.cookies[0]

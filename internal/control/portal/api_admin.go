@@ -172,6 +172,44 @@ func (a *API) resetUserPassword(w http.ResponseWriter, r *http.Request, p princi
 	respond(w, r, http.StatusOK, map[string]any{"ok": true})
 }
 
+func (a *API) resetUserTOTP(w http.ResponseWriter, r *http.Request, p principal) {
+	userID := r.PathValue("userID")
+	if err := a.store.DisableTOTP(r.Context(), userID); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.audit(r, p, store.AuditTOTPReset, "user", userID, "reset by administrator")
+	respond(w, r, http.StatusOK, map[string]any{"totp_enabled": false})
+}
+
+func (a *API) markUserEmailVerified(w http.ResponseWriter, r *http.Request, p principal) {
+	userID := r.PathValue("userID")
+	user, ok, err := a.store.User(r.Context(), userID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	if !ok {
+		writeAPIError(w, r, http.StatusNotFound, codeNotFound, "user not found")
+		return
+	}
+	if user.Email == "" {
+		writeAPIError(w, r, http.StatusBadRequest, codeInvalidArgument, "account has no email address")
+		return
+	}
+	if _, err := a.store.MarkEmailVerified(r.Context(), userID, user.Email); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.audit(r, p, store.AuditEmailVerified, "user", userID, "marked by administrator")
+	updated, _, err := a.store.User(r.Context(), userID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	respond(w, r, http.StatusOK, map[string]any{"user": updated})
+}
+
 func (a *API) getSettings(w http.ResponseWriter, r *http.Request, _ principal) {
 	settings, err := a.store.Settings(r.Context())
 	if err != nil {

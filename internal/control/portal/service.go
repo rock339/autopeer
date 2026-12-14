@@ -16,6 +16,7 @@ import (
 	"dn42-autopeer/internal/control/queue"
 	"dn42-autopeer/internal/control/store"
 	"dn42-autopeer/internal/desired"
+	"dn42-autopeer/internal/mail"
 	"dn42-autopeer/internal/protocol"
 	"dn42-autopeer/internal/render/bird"
 )
@@ -61,6 +62,8 @@ type Options struct {
 	Deadline time.Duration
 	Now      func() time.Time
 	Bird     bird.Options
+	// Mailer delivers account notifications; defaults to a log sender.
+	Mailer mail.Sender
 }
 
 // Service owns node/peer lifecycle and dispatch.
@@ -82,8 +85,14 @@ func New(opts Options) (*Service, error) {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	if opts.Mailer == nil {
+		opts.Mailer = mail.Default()
+	}
 	return &Service{opts: opts}, nil
 }
+
+// mailer returns the configured notification sender.
+func (s *Service) mailer() mail.Sender { return s.opts.Mailer }
 
 // Result summarises one dispatch.
 type Result struct {

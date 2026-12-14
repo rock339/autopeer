@@ -61,6 +61,7 @@ curl -sS -X POST https://peer.example.net/api/v1/auth/login \
 | 409 | `idempotency_conflict` | 同一 `Idempotency-Key` 用于了不同请求 |
 | 413 | `payload_too_large` | 请求体超过 1 MiB |
 | 415 | `unsupported_media_type` | 请求体不是 `application/json` |
+| 429 | `rate_limited` | 验证邮件发送过于频繁（60 秒冷却） |
 | 503 | `unavailable` | registry 事实未就绪，暂不能变更对端 |
 | 500 | `internal` | 服务端错误，请携带 `request_id` 反馈 |
 
@@ -108,14 +109,50 @@ curl -sS -X POST https://peer.example.net/api/v1/peers \
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/v1/meta` | 站点名、公开域名、是否开放注册、会话时长、分页上限 |
-| POST | `/api/v1/auth/register` | 注册账户；受 `registration_open` 控制 |
-| POST | `/api/v1/auth/login` | 账户登录，返回用户与会话令牌 |
+| POST | `/api/v1/auth/register` | 注册账户；受 `registration_open` 控制；有邮箱时自动发送验证邮件 |
+| POST | `/api/v1/auth/login` | 账户登录；若已启用 2FA 则返回挑战而不是会话 |
+| POST | `/api/v1/auth/login/totp` | 提交 2FA 挑战 + 动态码/恢复码，换取会话 |
+| POST | `/api/v1/auth/verify-email` | 用邮件里的 token 完成邮箱验证 |
+| POST | `/api/v1/auth/resend-verification` | 按邮箱重发验证邮件，始终返回 202 |
+
+`/api/auth/verify-email` 与 `/api/auth/resend-verification` 是省略版本段（`v1`）的别名，
+行为完全一致。
 
 注册请求：
 
 ```json
 {"username": "alice", "email": "alice@example.net", "password": "至少 10 位", "asn": 4242420090}
 ```
+
+当系统设置 `require_verified_email` 为真时，注册必须填写邮箱。响应中的
+`email_verification_sent` 表示验证邮件是否已交给 Sender（默认 Sender 写日志）。
+
+验证邮箱：
+
+```sh
+curl -sS -X POST https://peer.example.net/api/v1/auth/verify-email \
+  -H 'Content-Type: application/json' \
+  -d '{"token":"邮件里的 token"}'
+```
+
+### 5.1.1 两步验证登录
+
+密码正确且账户已启用 2FA 时，`/auth/login` 返回：
+
+```json
+{"totp_required": true, "challenge": "…", "expires_in_seconds": 300}
+```
+
+随后用动态码或恢复码完成登录：
+
+```sh
+curl -sS -X POST https://peer.example.net/api/v1/auth/login/totp \
+  -H 'Content-Type: application/json' \
+  -d '{"challenge":"…","code":"123456"}'
+```
+
+成功后返回与普通登录相同的 `{"user":…,"session":…}`。挑战 5 分钟有效、一次性；
+验证码错误即作废，需要重新提交密码。
 
 `username` 会被规范化为小写，3–32 位，允许 `a-z 0-9 _ . -`，首字符为字母或数字。
 `asn` 可省略；一个 ASN 只能绑定一个账户。
@@ -125,13 +162,19 @@ curl -sS -X POST https://peer.example.net/api/v1/peers \
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | POST | `/api/v1/auth/logout` | 吊销当前 Cookie 会话 |
-| GET | `/api/v1/me` | 当前账户资料 |
+| GET | `/api/v1/me` | 当前账户资料（含 `email_verified_at`、`totp_enabled_at`） |
 | POST | `/api/v1/me/password` | 修改密码，吊销其他会话 |
 | GET | `/api/v1/me/sessions` | 活跃会话列表（含 `current` 标记） |
 | DELETE | `/api/v1/me/sessions/{sessionID}` | 吊销一个会话（含当前） |
 | GET | `/api/v1/me/tokens` | API 令牌列表（不含明文） |
 | POST | `/api/v1/me/tokens` | 创建 API 令牌，明文只返回一次 |
 | DELETE | `/api/v1/me/tokens/{tokenID}` | 删除 API 令牌 |
+| POST | `/api/v1/me/email/verification` | 重发验证邮件；冷却期内返回 429 |
+| POST | `/api/v1/me/totp/start` | 生成 TOTP 密钥，返回 otpauth URI、文本二维码与 PNG |
+| POST | `/api/v1/me/totp/enable` | 提交动态码完成绑定，返回一次性恢复码 |
+| POST | `/api/v1/me/totp/disable` | 关闭 2FA，需密码或动态码 |
+| POST | `/api/v1/me/totp/recovery-codes` | 重新生成恢复码，需密码或动态码 |
+| POST | `/api/v1/me/delete` | 自助删除账户，需密码（和已启用时的动态码） |
 
 创建令牌：
 
@@ -209,6 +252,8 @@ curl -sS -X POST https://peer.example.net/api/v1/peers \
 | DELETE | `/api/v1/admin/users/{userID}` | 删除账户，级联删除其会话与令牌 |
 | GET | `/api/v1/admin/users/{userID}/sessions` | 该账户的活跃会话 |
 | POST | `/api/v1/admin/users/{userID}/password` | 重置密码，吊销其全部会话 |
+| POST | `/api/v1/admin/users/{userID}/2fa/reset` | 强制重置该账户的 2FA（并作废恢复码） |
+| POST | `/api/v1/admin/users/{userID}/email/verify` | 管理员标记邮箱已验证（邮件不可达时的逃生口） |
 | GET | `/api/v1/admin/settings` | 系统设置 |
 | PUT | `/api/v1/admin/settings` | 覆盖系统设置 |
 | GET | `/api/v1/admin/audit?action=&actor=` | 审计日志（分页） |
@@ -226,13 +271,51 @@ curl -sS -X POST https://peer.example.net/api/v1/peers \
   "site_name": "dn42 Autopeer",
   "public_domain": "peer.example.net",
   "registration_open": true,
+  "require_verified_email": false,
   "session_ttl_hours": 12,
   "announcement": ""
 }
 ```
 
 约束：站点名 1–64 字符；公开域名可空，非空时必须是带点的合法主机名；会话时长
-1–720 小时；公告最多 2000 字符。
+1–720 小时；公告最多 2000 字符。`require_verified_email` 为真时，未验证邮箱的账户
+不能提交节点申请，且注册必须填写邮箱。
+
+### 5.6 账户安全请求示例
+
+绑定 2FA：
+
+```sh
+# 1) 获取密钥（返回 secret / otpauth_uri / qr_text / qr_png）
+curl -sS -X POST https://peer.example.net/api/v1/me/totp/start -H "Authorization: Bearer $TOKEN"
+
+# 2) 用认证器当前验证码完成绑定，响应里 recovery_codes 只出现这一次
+curl -sS -X POST https://peer.example.net/api/v1/me/totp/enable \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"code":"123456"}'
+```
+
+关闭 2FA / 重新生成恢复码（密码或动态码二选一）：
+
+```sh
+curl -sS -X POST https://peer.example.net/api/v1/me/totp/disable \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"password":"当前密码"}'
+```
+
+自助删除账户：
+
+```sh
+curl -sS -X POST https://peer.example.net/api/v1/me/delete \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"password":"当前密码","code":"123456"}'
+```
+
+- 账户有密码时必须提供密码；启用了 2FA 时还必须提供动态码或恢复码。
+- 两者都没有的账户（例如刚用 Kioubit 登录且未设置密码）会被拒绝，需先在账户页
+  设置密码或绑定 2FA。
+- 删除会在同一事务里吊销全部会话、删除 API 令牌与恢复码；最后一个可用管理员
+  不能删除（`409 last_admin`）。
 
 ## 6. 权限矩阵
 

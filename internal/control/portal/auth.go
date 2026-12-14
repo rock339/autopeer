@@ -134,6 +134,10 @@ func (u *UserPortal) registerSubmit(w http.ResponseWriter, r *http.Request) {
 		u.renderError(w, r, "register", http.StatusForbidden, "本实例当前未开放注册")
 		return
 	}
+	if settings.RequireVerifiedEmail && strings.TrimSpace(r.PostFormValue("email")) == "" {
+		u.renderError(w, r, "register", http.StatusBadRequest, "本实例要求验证邮箱，请填写邮箱地址")
+		return
+	}
 	if r.PostFormValue("password") != r.PostFormValue("confirm_password") {
 		u.renderError(w, r, "register", http.StatusBadRequest, "两次输入的密码不一致")
 		return
@@ -160,7 +164,13 @@ func (u *UserPortal) registerSubmit(w http.ResponseWriter, r *http.Request) {
 		u.renderError(w, r, "register", http.StatusBadRequest, humanUserError(err))
 		return
 	}
-	u.issueSession(w, r, user, "register", "/portal")
+	next := "/portal"
+	if user.Email != "" {
+		if _, err := u.sendVerificationEmail(r, user); err == nil {
+			next = "/portal?registered=1"
+		}
+	}
+	u.issueSession(w, r, user, "register", next)
 }
 
 func (u *UserPortal) loginSubmit(w http.ResponseWriter, r *http.Request) {
@@ -178,6 +188,20 @@ func (u *UserPortal) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		data.Next = safeNext(r.PostFormValue("next"))
 		data.Form.Username = username
 		u.render(w, http.StatusUnauthorized, "login", data)
+		return
+	}
+	if user.TOTPEnabled() {
+		challenge, challengeErr := u.opts.Store.CreateLoginChallenge(r.Context(), user.ID, "totp", loginChallengeTTL)
+		if challengeErr != nil {
+			http.Error(w, "login unavailable", http.StatusInternalServerError)
+			return
+		}
+		data := u.baseData(r, "两步验证")
+		data.Nav = "login"
+		data.Challenge = challenge
+		data.Form.Username = user.Username
+		data.Next = safeNext(r.PostFormValue("next"))
+		u.render(w, http.StatusOK, "login_totp", data)
 		return
 	}
 	u.issueSession(w, r, user, "login", safeNext(r.PostFormValue("next")))
@@ -209,6 +233,21 @@ func (u *UserPortal) accountPage(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("token") == "1" {
 		data.Notice = "API 令牌已删除。"
 	}
+	if r.URL.Query().Get("totp") == "disabled" {
+		data.Notice = "二次验证已关闭，恢复码已作废。"
+	}
+	switch r.URL.Query().Get("verify") {
+	case "sent":
+		data.Notice = "验证邮件已发送，请查收（默认配置下会写入服务日志）。"
+	case "cooldown":
+		data.Error = "发送过于频繁，请 1 分钟后再试。"
+	case "email":
+		data.Error = "账户没有可验证的邮箱，请先在资料里补充邮箱。"
+	case "failed":
+		data.Error = "验证邮件发送失败，请稍后再试或联系管理员。"
+	case "already":
+		data.Notice = "邮箱已经验证过了。"
+	}
 	u.renderAccount(w, r, p, http.StatusOK, data)
 }
 
@@ -228,6 +267,12 @@ func (u *UserPortal) renderAccount(w http.ResponseWriter, r *http.Request, p pri
 		return
 	}
 	data.Tokens = tokens
+	if p.User.TOTPEnabled() {
+		remaining, total, err := u.opts.Store.RecoveryCodeCounts(r.Context(), p.User.ID)
+		if err == nil {
+			data.RecoveryRemain, data.RecoveryTotal = remaining, total
+		}
+	}
 	u.render(w, status, "account", data)
 }
 
@@ -338,8 +383,6 @@ func (u *UserPortal) accountError(w http.ResponseWriter, r *http.Request, status
 	data.Error = message
 	u.renderAccount(w, r, p, status, data)
 }
-
-// createToken issues an API token and shows the plaintext once.
 func (u *UserPortal) createToken(w http.ResponseWriter, r *http.Request) {
 	p, ok := u.current(r)
 	if !ok {

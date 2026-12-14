@@ -1,0 +1,16 @@
+{{define "body"}}
+<div class="card card-narrow">
+  <h1>邮箱验证</h1>
+  {{if .Error}}<p class="notice notice-error">{{.Error}}</p>{{end}}
+  {{if .Notice}}<p class="notice notice-success">{{.Notice}}</p>{{end}}
+  <p class="muted">验证用于确认邮箱归属，并决定是否可以提交节点申请（取决于实例设置）。</p>
+  <div class="actions">
+    {{if .LoggedIn}}
+    <a class="btn btn-primary" href="/account">前往账户</a>
+    <a class="btn" href="/portal">我的对端</a>
+    {{else}}
+    <a class="btn btn-primary" href="/login">前往登录</a>
+    {{end}}
+  </div>
+</div>
+{{end}}

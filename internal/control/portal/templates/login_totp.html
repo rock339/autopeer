@@ -1,0 +1,19 @@
+{{define "body"}}
+<div class="card card-narrow">
+  <h1>两步验证</h1>
+  <p class="muted">账户 <span class="mono">{{.Form.Username}}</span> 已启用二次验证。请输入认证器中的 6 位验证码，或使用一个恢复码。</p>
+  {{if .Error}}<p class="notice notice-error">{{.Error}}</p>{{end}}
+  <form method="post" action="/login/totp">
+    <input type="hidden" name="challenge" value="{{.Challenge}}">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <div class="field">
+      <label for="code">验证码 / 恢复码</label>
+      <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456 或 xxxxx-xxxxx" required autofocus>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" type="submit">验证并登录</button>
+      <a class="btn" href="/login">返回登录</a>
+    </div>
+  </form>
+</div>
+{{end}}

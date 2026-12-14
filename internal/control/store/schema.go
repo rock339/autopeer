@@ -180,6 +180,46 @@ var schemaV2 = []string{
 	`CREATE INDEX IF NOT EXISTS idempotency_expiry ON idempotency_keys (expires_at_ms)`,
 }
 
+// schemaV3 adds email verification, TOTP state and login challenges.
+//
+// ALTER TABLE ... ADD COLUMN with a constant default is supported by SQLite and
+// keeps the v2 account rows intact.
+var schemaV3 = []string{
+	`ALTER TABLE users ADD COLUMN email_verified_at_ms INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE users ADD COLUMN totp_enabled_at_ms INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0`,
+	`CREATE TABLE IF NOT EXISTS email_verifications (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		email TEXT NOT NULL,
+		token_hash TEXT NOT NULL UNIQUE,
+		created_at_ms INTEGER NOT NULL,
+		expires_at_ms INTEGER NOT NULL,
+		consumed_at_ms INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE INDEX IF NOT EXISTS email_verifications_user ON email_verifications (user_id)`,
+	`CREATE INDEX IF NOT EXISTS email_verifications_expiry ON email_verifications (expires_at_ms)`,
+	`CREATE TABLE IF NOT EXISTS recovery_codes (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		code_hash TEXT NOT NULL,
+		created_at_ms INTEGER NOT NULL,
+		used_at_ms INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE INDEX IF NOT EXISTS recovery_codes_user ON recovery_codes (user_id)`,
+	`CREATE TABLE IF NOT EXISTS login_challenges (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		token_hash TEXT NOT NULL UNIQUE,
+		purpose TEXT NOT NULL,
+		created_at_ms INTEGER NOT NULL,
+		expires_at_ms INTEGER NOT NULL,
+		consumed_at_ms INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE INDEX IF NOT EXISTS login_challenges_expiry ON login_challenges (expires_at_ms)`,
+}
+
 type migration struct {
 	version    int
 	statements []string
@@ -188,6 +228,7 @@ type migration struct {
 var migrations = []migration{
 	{version: 1, statements: schemaV1},
 	{version: 2, statements: schemaV2},
+	{version: 3, statements: schemaV3},
 }
 
 func (s *DB) migrate(ctx context.Context) error {

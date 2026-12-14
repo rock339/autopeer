@@ -28,6 +28,25 @@
 - **交付**：`scripts/quickstart.sh`、`deploy/compose/docker-compose.quick.yml`、
   `deploy/docker/autopeer.Dockerfile`；README 重写为「从零到可用」。
 
+### Added（账户安全）
+
+- **邮箱验证**：注册自动签发一次性令牌（只存摘要、24 小时有效），
+  `POST /api/v1/auth/verify-email`、`POST /api/v1/auth/resend-verification`（60 秒
+  冷却）与 `/verify-email` 页面；系统设置新增「未验证邮箱不能提交节点申请」，开启后
+  注册必须填写邮箱，管理员可标记已验证。
+- **可替换邮件发送器**：`internal/mail` 定义 `Sender` 接口，默认 `LogSender` 把
+  验证邮件写入服务日志；接入 SMTP 无需改动业务代码。
+- **TOTP 二次验证**：绑定返回密钥、`otpauth://` 链接、文本与 PNG 二维码；启用时
+  一次性返回 10 个恢复码（只存摘要、单次使用）；登录增加密码 + 动态码/恢复码两步，
+  挑战 5 分钟一次性；支持关闭、重新生成恢复码，管理员可强制重置。
+- **自助删除账户**：密码 +（启用时）动态码确认，同一事务内吊销会话、删除 API 令牌
+  与恢复码，最后一个可用管理员禁止删除，全程审计。
+- **管理后台**：用户列表显示邮箱验证/2FA 状态，新增「重置 2FA」「标记邮箱已验证」。
+- **API**：以上能力的完整端点、`/api/auth/*` 短别名、`rate_limited` 错误码；
+  `docs/api.md` 增补两步验证登录与账户安全示例。
+- **测试**：TOTP RFC 6238 向量、邮箱令牌生命周期、恢复码、登录挑战、删除清理、
+  Web 两步登录与 API 全流程。
+
 ### Changed
 
 - 会话表改为按账户存储并记录来源 IP/客户端/最近活动；升级后需重新登录一次。

@@ -27,6 +27,7 @@ const (
 	codeIdempotencyConflict = "idempotency_conflict"
 	codePayloadTooLarge     = "payload_too_large"
 	codeUnsupportedMedia    = "unsupported_media_type"
+	codeRateLimited         = "rate_limited"
 )
 
 type apiErrorBody struct {
@@ -126,6 +127,13 @@ func (a *API) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeAPIError(w, r, http.StatusConflict, codeConflict, err.Error())
 	case errors.Is(err, ErrUnavailable):
 		writeAPIError(w, r, http.StatusServiceUnavailable, codeUnavailable, err.Error())
+	case errors.Is(err, ErrForbidden):
+		writeAPIError(w, r, http.StatusForbidden, codeForbidden, err.Error())
+	case errors.Is(err, errNoSecondFactor):
+		writeAPIError(w, r, http.StatusBadRequest, codeInvalidArgument, err.Error())
+	case errors.Is(err, errResendTooSoon):
+		writeAPIError(w, r, http.StatusTooManyRequests, codeRateLimited,
+			"verification email was sent recently, try again later")
 	default:
 		writeAPIError(w, r, http.StatusInternalServerError, codeInternal, "internal error")
 	}

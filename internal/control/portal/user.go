@@ -62,8 +62,10 @@ func (u *UserPortal) Handler() http.Handler {
 
 	mux.HandleFunc("GET /setup", u.setupPage)
 	mux.HandleFunc("POST /setup", u.setupSubmit)
+	mux.HandleFunc("GET /verify-email", u.verifyEmailPage)
 	mux.HandleFunc("GET /login", u.loginPage)
 	mux.HandleFunc("POST /login", u.loginSubmit)
+	mux.HandleFunc("POST /login/totp", u.loginTOTP)
 	mux.HandleFunc("GET /register", u.registerPage)
 	mux.HandleFunc("POST /register", u.registerSubmit)
 
@@ -75,6 +77,12 @@ func (u *UserPortal) Handler() http.Handler {
 
 	mux.HandleFunc("GET /account", u.accountPage)
 	mux.HandleFunc("POST /account/password", u.changePassword)
+	mux.HandleFunc("POST /account/email/resend", u.resendVerification)
+	mux.HandleFunc("POST /account/totp/start", u.startTOTP)
+	mux.HandleFunc("POST /account/totp/enable", u.enableTOTP)
+	mux.HandleFunc("POST /account/totp/disable", u.disableTOTP)
+	mux.HandleFunc("POST /account/totp/recovery", u.regenerateRecoveryCodes)
+	mux.HandleFunc("POST /account/delete", u.deleteAccount)
 	mux.HandleFunc("POST /account/sessions/revoke-others", u.revokeOtherSessions)
 	mux.HandleFunc("POST /account/sessions/{sessionID}/revoke", u.revokeSession)
 	mux.HandleFunc("POST /account/tokens", u.createToken)
@@ -185,8 +193,13 @@ func (u *UserPortal) dashboard(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("requested") == "1" {
 		data.Notice = "节点申请已提交，等待管理员审批。"
 	}
+	if r.URL.Query().Get("registered") == "1" {
+		data.Notice = "注册成功，验证邮件已发送（默认配置下会写入服务日志）。"
+	}
 	if data.ASN == 0 {
 		data.Error = "账户尚未绑定 ASN，无法创建对端。请提交节点申请或在账户资料中补充 ASN。"
+	} else if !p.User.EmailVerified() && p.User.Email != "" && data.Notice == "" {
+		data.Notice = "邮箱尚未验证，可在账户页重新发送验证邮件。"
 	}
 	u.render(w, http.StatusOK, "portal", data)
 }
@@ -334,6 +347,11 @@ func (u *UserPortal) requestNode(w http.ResponseWriter, r *http.Request) {
 		u.renderPortalError(w, r, fmt.Errorf("%w: 账户未绑定 ASN", ErrInvalid))
 		return
 	}
+	settings := u.settings(r)
+	if settings.RequireVerifiedEmail && !p.User.EmailVerified() {
+		u.renderPortalError(w, r, fmt.Errorf("%w: 需要先验证邮箱才能提交节点申请", ErrForbidden))
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "invalid form", http.StatusBadRequest)
 		return
@@ -379,8 +397,11 @@ func (u *UserPortal) renderPortalError(w http.ResponseWriter, r *http.Request, c
 	data.Nav = "portal"
 	data.Error = cause.Error()
 	status := http.StatusBadRequest
-	if errors.Is(cause, ErrUnavailable) {
+	switch {
+	case errors.Is(cause, ErrUnavailable):
 		status = http.StatusServiceUnavailable
+	case errors.Is(cause, ErrForbidden):
+		status = http.StatusForbidden
 	}
 	u.render(w, status, "portal", data)
 }

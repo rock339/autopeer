@@ -14,6 +14,7 @@ import (
 	"dn42-autopeer/internal/control/portal"
 	"dn42-autopeer/internal/control/store"
 	"dn42-autopeer/internal/desired"
+	"dn42-autopeer/internal/mail"
 	"dn42-autopeer/internal/protocol"
 )
 
@@ -42,6 +43,12 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
+	return newHarnessWithMailer(t, mail.LogSender{Logf: func(string, ...any) {}})
+}
+
+// newHarnessWithMailer builds a harness whose service uses sender for mail.
+func newHarnessWithMailer(t *testing.T, sender mail.Sender) *harness {
+	t.Helper()
 
 	dir := t.TempDir()
 	db, err := store.Open(store.Options{Path: filepath.Join(dir, "control.db")})
@@ -56,6 +63,7 @@ func newHarness(t *testing.T) *harness {
 		Dispatcher: dispatcher,
 		Meta:       desired.Meta{ROAID: "roa-1", PolicyVersion: "2026.01"},
 		Now:        func() time.Time { return time.Date(2026, 8, 9, 10, 11, 12, 0, time.UTC) },
+		Mailer:     sender,
 	})
 	if err != nil {
 		t.Fatalf("portal.New: %v", err)

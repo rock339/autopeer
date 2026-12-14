@@ -38,6 +38,14 @@ type pageData struct {
 	Tokens           []store.APIToken
 	NewToken         string
 	HasPassword      bool
+	EmailVerified    bool
+	TOTPEnabled      bool
+	TOTPPending      bool
+	TOTPSetup        *totpSetupView
+	RecoveryCodes    []string
+	RecoveryRemain   int
+	RecoveryTotal    int
+	Challenge        string
 }
 
 // viewUser is the safe subset of an account exposed to templates.
@@ -79,7 +87,7 @@ type formValues struct {
 var templateFS embed.FS
 
 var pageNames = []string{
-	"login", "setup", "register", "portal", "preview", "account",
+	"login", "login_totp", "setup", "register", "verify_email", "portal", "preview", "account",
 	"admin_dashboard", "admin_users", "admin_requests", "admin_nodes",
 	"admin_settings", "admin_audit",
 }
@@ -169,6 +177,9 @@ func (u *UserPortal) baseData(r *http.Request, title string) pageData {
 		}
 		data.ASN = p.User.ASN
 		data.HasPassword = p.User.HasPassword()
+		data.EmailVerified = p.User.EmailVerified()
+		data.TOTPEnabled = p.User.TOTPEnabled()
+		data.TOTPPending = p.User.TOTPSecret != "" && !p.User.TOTPEnabled()
 	}
 	data.LoginConfigured = u.opts.Verifier != nil
 	data.KioubitLoginURL = u.opts.KioubitLoginURL

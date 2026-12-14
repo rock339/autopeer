@@ -11,11 +11,12 @@ import (
 // Settings are runtime-editable, instance-wide options. Values are stored in
 // the settings table so an operator can change them without a restart.
 type Settings struct {
-	SiteName         string `json:"site_name"`
-	PublicDomain     string `json:"public_domain"`
-	RegistrationOpen bool   `json:"registration_open"`
-	SessionTTLHours  int    `json:"session_ttl_hours"`
-	Announcement     string `json:"announcement"`
+	SiteName             string `json:"site_name"`
+	PublicDomain         string `json:"public_domain"`
+	RegistrationOpen     bool   `json:"registration_open"`
+	RequireVerifiedEmail bool   `json:"require_verified_email"`
+	SessionTTLHours      int    `json:"session_ttl_hours"`
+	Announcement         string `json:"announcement"`
 }
 
 // DefaultSettings is used for keys that were never written.
@@ -28,11 +29,12 @@ func DefaultSettings() Settings {
 }
 
 const (
-	settingSiteName         = "site.name"
-	settingPublicDomain     = "public.domain"
-	settingRegistrationOpen = "registration.open"
-	settingSessionTTLHours  = "session.ttl_hours"
-	settingAnnouncement     = "site.announcement"
+	settingSiteName             = "site.name"
+	settingPublicDomain         = "public.domain"
+	settingRegistrationOpen     = "registration.open"
+	settingRequireVerifiedEmail = "email.require_verified"
+	settingSessionTTLHours      = "session.ttl_hours"
+	settingAnnouncement         = "site.announcement"
 )
 
 // Settings loads the effective settings, falling back to defaults per key.
@@ -59,6 +61,8 @@ func (s *DB) Settings(ctx context.Context) (Settings, error) {
 			settings.PublicDomain = strings.TrimSpace(value)
 		case settingRegistrationOpen:
 			settings.RegistrationOpen = value == "true"
+		case settingRequireVerifiedEmail:
+			settings.RequireVerifiedEmail = value == "true"
 		case settingSessionTTLHours:
 			if hours, convErr := strconv.Atoi(value); convErr == nil && hours > 0 {
 				settings.SessionTTLHours = hours
@@ -76,11 +80,12 @@ func (s *DB) SaveSettings(_ context.Context, settings Settings) error {
 		return err
 	}
 	values := map[string]string{
-		settingSiteName:         settings.SiteName,
-		settingPublicDomain:     settings.PublicDomain,
-		settingRegistrationOpen: strconv.FormatBool(settings.RegistrationOpen),
-		settingSessionTTLHours:  strconv.Itoa(settings.SessionTTLHours),
-		settingAnnouncement:     settings.Announcement,
+		settingSiteName:             settings.SiteName,
+		settingPublicDomain:         settings.PublicDomain,
+		settingRegistrationOpen:     strconv.FormatBool(settings.RegistrationOpen),
+		settingRequireVerifiedEmail: strconv.FormatBool(settings.RequireVerifiedEmail),
+		settingSessionTTLHours:      strconv.Itoa(settings.SessionTTLHours),
+		settingAnnouncement:         settings.Announcement,
 	}
 
 	now := s.nowMS()

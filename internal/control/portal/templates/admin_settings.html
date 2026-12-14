@@ -22,6 +22,10 @@
       <input id="registration_open" name="registration_open" type="checkbox" value="1" {{if .Settings.RegistrationOpen}}checked{{end}}>
       <label for="registration_open">开放自助注册</label>
     </div>
+    <div class="check">
+      <input id="require_verified_email" name="require_verified_email" type="checkbox" value="1" {{if .Settings.RequireVerifiedEmail}}checked{{end}}>
+      <label for="require_verified_email">未验证邮箱的账户不能提交节点申请</label>
+    </div>
     <div class="field">
       <label for="announcement">登录页公告（可空）</label>
       <textarea id="announcement" name="announcement">{{.Settings.Announcement}}</textarea>
@@ -34,8 +38,9 @@
   <h2>说明</h2>
   <ul class="muted">
     <li>设置保存在 SQLite，立即生效，无需重启。</li>
-    <li>公开域名只用于展示与审计；Kioubit 校验的域名仍由 <code>-domain</code> 启动参数决定。</li>
+    <li>公开域名只用于展示、审计与验证邮件链接；Kioubit 校验的域名仍由 <code>-domain</code> 启动参数决定。</li>
     <li>关闭注册后，已有账户不受影响。</li>
+    <li>默认邮件发送器只写服务日志；接入 SMTP 后验证邮件会真正投递。</li>
   </ul>
 </div>
 {{end}}

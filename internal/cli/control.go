@@ -25,6 +25,7 @@ import (
 	"dn42-autopeer/internal/control/portal"
 	"dn42-autopeer/internal/control/store"
 	"dn42-autopeer/internal/desired"
+	"dn42-autopeer/internal/mail"
 	"dn42-autopeer/internal/obs"
 	"dn42-autopeer/internal/registry/snapshot"
 	"dn42-autopeer/internal/registry/whois"
@@ -220,6 +221,9 @@ func RunControl(args []string, logger *slog.Logger) error {
 		Facts:      facts,
 		Meta:       meta,
 		Deadline:   45 * time.Second,
+		Mailer: mail.LogSender{Logf: func(format string, args ...any) {
+			logger.Info(fmt.Sprintf(format, args...))
+		}},
 	})
 	if err != nil {
 		return err
@@ -255,6 +259,7 @@ func RunControl(args []string, logger *slog.Logger) error {
 	mux.Handle("/metrics", metrics.Handler())
 	mux.Handle("/healthz", httpapi.New())
 	mux.Handle("/api/v1/", api.Handler())
+	mux.Handle("/api/auth/", api.Handler())
 	mux.Handle("/admin", adminConsole.Handler())
 	mux.Handle("/admin/", adminConsole.Handler())
 	mux.Handle("/", userPortal.Handler())

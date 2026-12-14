@@ -54,7 +54,7 @@
   {{if .Users}}
   <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>用户名</th><th>角色</th><th>状态</th><th>ASN</th><th>邮箱</th><th>最近登录</th><th>操作</th></tr></thead>
+      <thead><tr><th>用户名</th><th>角色</th><th>状态</th><th>ASN</th><th>邮箱</th><th>2FA</th><th>最近登录</th><th>操作</th></tr></thead>
       <tbody>
       {{range .Users}}
         <tr>
@@ -62,7 +62,11 @@
           <td>{{if eq .Role "admin"}}<span class="badge badge-ok">管理员</span>{{else}}<span class="badge">用户</span>{{end}}</td>
           <td>{{if eq .Status "active"}}<span class="badge badge-ok">正常</span>{{else}}<span class="badge badge-bad">已停用</span>{{end}}</td>
           <td class="num">{{if .ASN}}AS{{.ASN}}{{else}}—{{end}}</td>
-          <td class="muted">{{if .Email}}{{.Email}}{{else}}—{{end}}</td>
+          <td class="muted">
+            {{if .Email}}{{.Email}}{{else}}—{{end}}
+            {{if .EmailVerifiedAt}}<span class="badge badge-ok">已验证</span>{{else if .Email}}<span class="badge badge-warn">未验证</span>{{end}}
+          </td>
+          <td>{{if .TOTPEnabledAt}}<span class="badge badge-ok">已启用</span>{{else}}<span class="badge">未启用</span>{{end}}</td>
           <td class="num">{{when .LastLoginAt}}</td>
           <td>
             <div class="actions">
@@ -75,6 +79,12 @@
               <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="op" value="demote"><button class="btn btn-inline" type="submit">降为用户</button></form>
               {{else}}
               <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="op" value="promote"><button class="btn btn-inline" type="submit">设为管理员</button></form>
+              {{end}}
+              {{if .TOTPEnabledAt}}
+              <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="op" value="reset2fa"><button class="btn btn-inline" type="submit">重置 2FA</button></form>
+              {{end}}
+              {{if and .Email (not .EmailVerifiedAt)}}
+              <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="op" value="verify-email"><button class="btn btn-inline" type="submit">标记邮箱已验证</button></form>
               {{end}}
               <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="op" value="delete"><button class="btn btn-inline btn-danger" type="submit">删除</button></form>
             </div>

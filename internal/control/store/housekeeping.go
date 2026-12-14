@@ -33,6 +33,14 @@ func (s *DB) PurgeExpired(ctx context.Context) (sessions int64, challenges int64
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM idempotency_keys WHERE expires_at_ms <= ?`, now); err != nil {
 		return sessions, challenges, fmt.Errorf("store: purge idempotency keys: %w", err)
 	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM email_verifications
+		WHERE expires_at_ms <= ? OR consumed_at_ms != 0`, now); err != nil {
+		return sessions, challenges, fmt.Errorf("store: purge email verifications: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM login_challenges
+		WHERE expires_at_ms <= ? OR consumed_at_ms != 0`, now); err != nil {
+		return sessions, challenges, fmt.Errorf("store: purge login challenges: %w", err)
+	}
 	return sessions, challenges, nil
 }
 

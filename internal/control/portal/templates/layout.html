@@ -313,6 +313,14 @@ code {
 .filter .field { margin-bottom: 0; }
 .split { display: flex; gap: var(--ds-space-6); flex-wrap: wrap; }
 .split > * { flex: 1 1 var(--ds-layout-stat-min); }
+.qr {
+  font-size: var(--ds-font-size-caption);
+  line-height: var(--ds-line-height-caption);
+  overflow-x: auto;
+  background: var(--ds-color-surface-subtle);
+  padding: var(--ds-space-2);
+  border-radius: var(--ds-radius-1);
+}
 @media (max-width: 720px) {
   .page { padding: var(--ds-space-4) var(--ds-space-4) var(--ds-space-8); }
   .card { padding: var(--ds-space-4); }

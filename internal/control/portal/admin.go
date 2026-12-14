@@ -298,6 +298,22 @@ func (a *AdminPortal) userAction(w http.ResponseWriter, r *http.Request) {
 		_, err = a.service.opts.Store.UpdateUser(r.Context(), userID, patch)
 	case "password":
 		err = a.service.opts.Store.SetPassword(r.Context(), userID, r.PostFormValue("password"))
+	case "reset2fa":
+		err = a.service.opts.Store.DisableTOTP(r.Context(), userID)
+	case "verify-email":
+		var user store.User
+		var found bool
+		user, found, err = a.service.opts.Store.User(r.Context(), userID)
+		if err == nil && !found {
+			err = fmt.Errorf("%w: user %s", store.ErrNotFound, userID)
+		}
+		if err == nil {
+			if user.Email == "" {
+				err = fmt.Errorf("%w: 该账户没有邮箱", store.ErrInvalidUserInput)
+			} else {
+				_, err = a.service.opts.Store.MarkEmailVerified(r.Context(), userID, user.Email)
+			}
+		}
 	case "delete":
 		err = a.service.opts.Store.DeleteUser(r.Context(), userID)
 	default:
@@ -312,6 +328,10 @@ func (a *AdminPortal) userAction(w http.ResponseWriter, r *http.Request) {
 	switch op {
 	case "password":
 		a.audit(r, p, store.AuditPasswordReset, "user", userID, "")
+	case "reset2fa":
+		a.audit(r, p, store.AuditTOTPReset, "user", userID, "")
+	case "verify-email":
+		a.audit(r, p, store.AuditEmailVerified, "user", userID, "marked by administrator")
 	case "delete":
 		a.audit(r, p, store.AuditUserDeleted, "user", userID, "")
 	default:
@@ -448,17 +468,19 @@ func (a *AdminPortal) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	settings := store.Settings{
-		SiteName:         strings.TrimSpace(r.PostFormValue("site_name")),
-		PublicDomain:     strings.TrimSpace(r.PostFormValue("public_domain")),
-		RegistrationOpen: r.PostFormValue("registration_open") == "1",
-		SessionTTLHours:  hours,
-		Announcement:     strings.TrimSpace(r.PostFormValue("announcement")),
+		SiteName:             strings.TrimSpace(r.PostFormValue("site_name")),
+		PublicDomain:         strings.TrimSpace(r.PostFormValue("public_domain")),
+		RegistrationOpen:     r.PostFormValue("registration_open") == "1",
+		RequireVerifiedEmail: r.PostFormValue("require_verified_email") == "1",
+		SessionTTLHours:      hours,
+		Announcement:         strings.TrimSpace(r.PostFormValue("announcement")),
 	}
 	if err := a.service.opts.Store.SaveSettings(r.Context(), settings); err != nil {
 		redirectAdmin(w, r, "/admin/settings", "", humanUserError(err))
 		return
 	}
-	a.audit(r, p, store.AuditSettingsUpdated, "settings", "", "registration_open="+strconv.FormatBool(settings.RegistrationOpen))
+	a.audit(r, p, store.AuditSettingsUpdated, "settings", "", "registration_open="+strconv.FormatBool(settings.RegistrationOpen)+
+		" require_verified_email="+strconv.FormatBool(settings.RequireVerifiedEmail))
 	redirectAdmin(w, r, "/admin/settings", "设置已保存。", "")
 }
 

@@ -17,6 +17,14 @@ const (
 	AuditBootstrap       = "auth.bootstrap"
 	AuditPasswordChanged = "auth.password.changed"
 	AuditSessionRevoked  = "auth.session.revoked"
+	AuditTOTPEnabled     = "auth.totp.enabled"
+	AuditTOTPDisabled    = "auth.totp.disabled"
+	AuditTOTPReset       = "auth.totp.reset"
+	AuditRecoveryCodes   = "auth.recovery.issued"
+	AuditAccountDeleted  = "account.deleted"
+
+	AuditEmailVerificationSent = "email.verification.sent"
+	AuditEmailVerified         = "email.verified"
 
 	AuditUserCreated       = "user.created"
 	AuditUserUpdated       = "user.updated"

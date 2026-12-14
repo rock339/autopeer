@@ -34,7 +34,8 @@ var (
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
 
-// User is a portal account. PasswordHash never leaves the process.
+// User is a portal account. PasswordHash and TOTPSecret never leave the
+// process.
 type User struct {
 	ID                string     `json:"id"`
 	Username          string     `json:"username"`
@@ -46,12 +47,22 @@ type User struct {
 	UpdatedAt         time.Time  `json:"updated_at"`
 	LastLoginAt       *time.Time `json:"last_login_at,omitempty"`
 	PasswordChangedAt *time.Time `json:"password_changed_at,omitempty"`
+	EmailVerifiedAt   *time.Time `json:"email_verified_at,omitempty"`
+	TOTPEnabledAt     *time.Time `json:"totp_enabled_at,omitempty"`
 	PasswordHash      string     `json:"-"`
+	TOTPSecret        string     `json:"-"`
+	TOTPLastStep      int64      `json:"-"`
 }
 
 // HasPassword reports whether the account can sign in with a local password.
 // Accounts created through Kioubit only hold an ASN.
 func (u User) HasPassword() bool { return u.PasswordHash != "" }
+
+// EmailVerified reports whether the account has confirmed its email address.
+func (u User) EmailVerified() bool { return u.EmailVerifiedAt != nil }
+
+// TOTPEnabled reports whether a second factor is required at sign-in.
+func (u User) TOTPEnabled() bool { return u.TOTPEnabledAt != nil && u.TOTPSecret != "" }
 
 // NewUser is the input for CreateUser.
 type NewUser struct {
@@ -80,7 +91,8 @@ type UserFilter struct {
 }
 
 const userColumns = `id, username, email, password_hash, role, status, asn,
-	created_at_ms, updated_at_ms, last_login_at_ms, password_changed_at_ms`
+	created_at_ms, updated_at_ms, last_login_at_ms, password_changed_at_ms,
+	email_verified_at_ms, totp_secret, totp_enabled_at_ms, totp_last_step`
 
 // ValidateUsername normalises and checks a username. The normalised form is
 // what gets stored and looked up.
@@ -194,6 +206,22 @@ func (s *DB) UserByASN(ctx context.Context, asn uint32) (User, bool, error) {
 	return user, true, nil
 }
 
+// UserByEmail loads the account matching a verified or pending address.
+func (s *DB) UserByEmail(ctx context.Context, email string) (User, bool, error) {
+	normalised := strings.ToLower(strings.TrimSpace(email))
+	if normalised == "" {
+		return User{}, false, nil
+	}
+	user, err := scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE email = ?`, normalised))
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, false, nil
+	}
+	if err != nil {
+		return User{}, false, fmt.Errorf("store: load user by email: %w", err)
+	}
+	return user, true, nil
+}
+
 // CountUsers returns the number of accounts; zero means first run.
 func (s *DB) CountUsers(ctx context.Context) (int, error) {
 	var count int
@@ -301,6 +329,16 @@ func (s *DB) UpdateUser(ctx context.Context, id string, patch UserPatch) (User, 
 			}
 			return fmt.Errorf("store: update user: %w", err)
 		}
+		if email != current.Email {
+			// A new address is unverified again; stale links must not work.
+			if _, err := tx.Exec(`UPDATE users SET email_verified_at_ms = 0 WHERE id = ?`, current.ID); err != nil {
+				return fmt.Errorf("store: reset email verification: %w", err)
+			}
+			if _, err := tx.Exec(`DELETE FROM email_verifications WHERE user_id = ?`, current.ID); err != nil {
+				return fmt.Errorf("store: drop email verifications: %w", err)
+			}
+			current.EmailVerifiedAt = nil
+		}
 		current.Role, current.Status, current.Email, current.ASN = role, status, email, asn
 		current.UpdatedAt = time.UnixMilli(now).UTC()
 		updated = current
@@ -318,7 +356,9 @@ func (s *DB) UpdateUser(ctx context.Context, id string, patch UserPatch) (User, 
 	return updated, nil
 }
 
-// DeleteUser removes an account and its sessions and tokens.
+// DeleteUser removes an account, explicitly revoking its sessions and deleting
+// its API tokens before the row disappears (the foreign keys would do it too,
+// but the audit expectation is an explicit cleanup).
 func (s *DB) DeleteUser(_ context.Context, id string) error {
 	return s.withTx(func(tx *sql.Tx) error {
 		current, err := scanUser(tx.QueryRow(`SELECT `+userColumns+` FROM users WHERE id = ?`, id))
@@ -337,8 +377,17 @@ func (s *DB) DeleteUser(_ context.Context, id string) error {
 				return ErrLastAdmin
 			}
 		}
-		if _, err := tx.Exec(`DELETE FROM users WHERE id = ?`, id); err != nil {
-			return fmt.Errorf("store: delete user: %w", err)
+		for _, statement := range []string{
+			`DELETE FROM api_tokens WHERE user_id = ?`,
+			`DELETE FROM sessions WHERE user_id = ?`,
+			`DELETE FROM recovery_codes WHERE user_id = ?`,
+			`DELETE FROM email_verifications WHERE user_id = ?`,
+			`DELETE FROM login_challenges WHERE user_id = ?`,
+			`DELETE FROM users WHERE id = ?`,
+		} {
+			if _, err := tx.Exec(statement, id); err != nil {
+				return fmt.Errorf("store: delete user: %w", err)
+			}
 		}
 		return nil
 	})
@@ -439,10 +488,12 @@ func scanUser(row scanner) (User, error) {
 		user                           User
 		createdMS, updatedMS           int64
 		lastLoginMS, passwordChangedMS int64
+		emailVerifiedMS, totpEnabledMS int64
 	)
 	if err := row.Scan(
 		&user.ID, &user.Username, &user.Email, &user.PasswordHash, &user.Role, &user.Status, &user.ASN,
 		&createdMS, &updatedMS, &lastLoginMS, &passwordChangedMS,
+		&emailVerifiedMS, &user.TOTPSecret, &totpEnabledMS, &user.TOTPLastStep,
 	); err != nil {
 		return User{}, err
 	}
@@ -455,6 +506,14 @@ func scanUser(row scanner) (User, error) {
 	if passwordChangedMS > 0 {
 		stamp := time.UnixMilli(passwordChangedMS).UTC()
 		user.PasswordChangedAt = &stamp
+	}
+	if emailVerifiedMS > 0 {
+		stamp := time.UnixMilli(emailVerifiedMS).UTC()
+		user.EmailVerifiedAt = &stamp
+	}
+	if totpEnabledMS > 0 {
+		stamp := time.UnixMilli(totpEnabledMS).UTC()
+		user.TOTPEnabledAt = &stamp
 	}
 	return user, nil
 }
