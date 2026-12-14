@@ -1,0 +1,41 @@
+{{define "body"}}
+{{template "admintabs" .}}
+{{if .Error}}<p class="notice notice-error">{{.Error}}</p>{{end}}
+{{if .Notice}}<p class="notice notice-success">{{.Notice}}</p>{{end}}
+
+<h1>系统设置</h1>
+<div class="card">
+  <form method="post" action="/admin/settings">
+    <div class="field">
+      <label for="site_name">站点名称</label>
+      <input id="site_name" name="site_name" value="{{.Settings.SiteName}}" required>
+    </div>
+    <div class="field">
+      <label for="public_domain">公开域名（用于展示与 Kioubit 校验）</label>
+      <input id="public_domain" name="public_domain" value="{{.Settings.PublicDomain}}" placeholder="peer.example.net">
+    </div>
+    <div class="field">
+      <label for="session_ttl_hours">会话有效期（小时，1–720）</label>
+      <input id="session_ttl_hours" name="session_ttl_hours" value="{{.Settings.SessionTTLHours}}" inputmode="numeric" required>
+    </div>
+    <div class="check">
+      <input id="registration_open" name="registration_open" type="checkbox" value="1" {{if .Settings.RegistrationOpen}}checked{{end}}>
+      <label for="registration_open">开放自助注册</label>
+    </div>
+    <div class="field">
+      <label for="announcement">登录页公告（可空）</label>
+      <textarea id="announcement" name="announcement">{{.Settings.Announcement}}</textarea>
+    </div>
+    <button class="btn btn-primary" type="submit">保存设置</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>说明</h2>
+  <ul class="muted">
+    <li>设置保存在 SQLite，立即生效，无需重启。</li>
+    <li>公开域名只用于展示与审计；Kioubit 校验的域名仍由 <code>-domain</code> 启动参数决定。</li>
+    <li>关闭注册后，已有账户不受影响。</li>
+  </ul>
+</div>
+{{end}}

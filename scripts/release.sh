@@ -18,7 +18,7 @@ COMMIT="${COMMIT:-$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo un
 BUILD_DATE="${BUILD_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 DIST_DIR="${DIST_DIR:-$ROOT/dist}"
 PLATFORMS="${PLATFORMS:-linux/amd64 linux/arm64}"
-BINARIES="${BINARIES:-control agent dn42ctl}"
+BINARIES="${BINARIES:-autopeer control agent dn42ctl}"
 
 log() { printf '[release] %s\n' "$*"; }
 fail() {
@@ -47,6 +47,7 @@ esac
 
 artifact_name() {
   case "$1" in
+    autopeer) printf 'dn42-autopeer' ;;
     control) printf 'dn42-control' ;;
     agent) printf 'dn42-agent' ;;
     *) printf '%s' "$1" ;;

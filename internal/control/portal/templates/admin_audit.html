@@ -1,0 +1,36 @@
+{{define "body"}}
+{{template "admintabs" .}}
+<h1>审计日志</h1>
+<div class="card">
+  <form class="filter" method="get" action="/admin/audit">
+    <div class="field"><label for="action">动作</label><input id="action" name="action" value="{{.ActionFilter}}" placeholder="auth.login.succeeded"></div>
+    <div class="field"><label for="actor">操作者</label><input id="actor" name="actor" value="{{.ActorFilter}}" placeholder="用户名"></div>
+    <button class="btn" type="submit">筛选</button>
+  </form>
+  <p class="muted">共 <span class="num">{{.Total}}</span> 条记录。</p>
+  {{if .Audit}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>时间</th><th>操作者</th><th>动作</th><th>对象</th><th>详情</th><th>来源</th></tr></thead>
+      <tbody>
+      {{range .Audit}}
+        <tr>
+          <td class="num">{{when .CreatedAt}}</td>
+          <td>{{.ActorLabel}}</td>
+          <td class="mono">{{.Action}}</td>
+          <td class="mono">{{if .TargetType}}{{.TargetType}} {{.TargetID}}{{else}}—{{end}}</td>
+          <td class="muted">{{if .Detail}}{{.Detail}}{{else}}—{{end}}</td>
+          <td class="num">{{if .IP}}{{.IP}}{{else}}—{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  <div class="pager">
+    {{if .Offset}}<a class="btn btn-inline" href="/admin/audit?action={{urlquery .ActionFilter}}&actor={{urlquery .ActorFilter}}&offset={{.PrevOffset}}">上一页</a>{{end}}
+    <span class="muted">第 <span class="num">{{.Offset}}</span> 条起</span>
+    {{if .HasMore}}<a class="btn btn-inline" href="/admin/audit?action={{urlquery .ActionFilter}}&actor={{urlquery .ActorFilter}}&offset={{.NextOffset}}">下一页</a>{{end}}
+  </div>
+  {{else}}<p class="muted">没有匹配的记录。</p>{{end}}
+</div>
+{{end}}

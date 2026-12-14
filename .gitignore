@@ -11,3 +11,4 @@ deploy/compose/agent.json
 *.db
 *.db-wal
 *.db-shm
+data/

@@ -5,6 +5,35 @@
 
 ## [Unreleased]
 
+### Added
+
+- **单二进制**：新增 `cmd/autopeer`（`serve` / `agent` / `version`），
+  `cmd/control` 与 `cmd/agent` 变为薄壳；单个产物同时包含控制面与 agent。
+- **首次启动引导**：`/setup` 向导创建首个管理员；`-bootstrap-admin user:password`
+  用于非交互初始化；未初始化时全站重定向到向导（API、健康检查与演示登录除外）。
+- **账户全生命周期**：本地注册/登录/改密，会话列表与吊销，停用与删除；
+  PBKDF2-SHA256 口令哈希；会话与 API 令牌只存摘要；Kioubit 登录保留并按 ASN
+  自动绑定账户，可设置本地密码后脱离 Kioubit。
+- **API 令牌**：`/account` 与 `POST /api/v1/me/tokens` 创建，Bearer 鉴权。
+- **管理后台**：用户管理、节点审批、节点与 token、系统设置、审计；会话鉴权，
+  保留 `-api-token` Basic 兼容入口。
+- **系统设置**：站点名、公开域名、开放注册、会话时长、公告；存 SQLite，即时生效。
+- **审计日志**：登录、注册、改密、会话吊销、用户增删改、设置变更、节点审批、
+  token 轮换、对端增删，带操作者、来源 IP 与详情。
+- **API 契约**：统一错误码 `{"error":{"code","message"}}`、`limit/offset/meta`
+  分页、`Idempotency-Key` 幂等、请求 ID；新增账户、令牌、用户管理、设置、
+  审计、统计端点；文档见 `docs/api.md`。
+- **测试**：账户生命周期、权限边界、API 错误码/分页/幂等、管理流程、完整 Web
+  流程（初始化 → 注册 → 节点申请 → 审批 → 建对端 → 改设置）。
+- **交付**：`scripts/quickstart.sh`、`deploy/compose/docker-compose.quick.yml`、
+  `deploy/docker/autopeer.Dockerfile`；README 重写为「从零到可用」。
+
+### Changed
+
+- 会话表改为按账户存储并记录来源 IP/客户端/最近活动；升级后需重新登录一次。
+- 顶栏改为 56px、卡片 8px 圆角、补充状态色与焦点环变量，贴合 `--ds-*` 规范。
+- 管理页从静态 token 单页改为多页控制台。
+
 ## [0.1.0] - 2026-12-15
 
 首个可运行版本：控制面 + agent 两进程的 dn42 自动对等系统。详细范围、验证记录与

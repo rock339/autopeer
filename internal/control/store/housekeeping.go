@@ -5,12 +5,14 @@ import (
 	"fmt"
 )
 
-// PurgeExpired deletes expired sessions and auth challenges and returns how
-// many rows of each were removed.
+// PurgeExpired deletes expired or revoked sessions, expired auth challenges
+// and expired idempotency records. It returns how many sessions and challenges
+// were removed.
 func (s *DB) PurgeExpired(ctx context.Context) (sessions int64, challenges int64, err error) {
 	now := s.nowMS()
 
-	sessionResult, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at_ms <= ?`, now)
+	sessionResult, err := s.db.ExecContext(ctx, `DELETE FROM sessions
+		WHERE expires_at_ms <= ? OR revoked_at_ms != 0`, now)
 	if err != nil {
 		return 0, 0, fmt.Errorf("store: purge sessions: %w", err)
 	}
@@ -26,6 +28,10 @@ func (s *DB) PurgeExpired(ctx context.Context) (sessions int64, challenges int64
 	challenges, err = challengeResult.RowsAffected()
 	if err != nil {
 		return sessions, 0, fmt.Errorf("store: purge challenges rows: %w", err)
+	}
+
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM idempotency_keys WHERE expires_at_ms <= ?`, now); err != nil {
+		return sessions, challenges, fmt.Errorf("store: purge idempotency keys: %w", err)
 	}
 	return sessions, challenges, nil
 }

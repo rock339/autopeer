@@ -1,0 +1,40 @@
+{{define "body"}}
+{{template "admintabs" .}}
+{{if .Token}}
+<div class="card">
+  <h2>新 token（仅显示一次）</h2>
+  <p class="muted">节点 {{.TokenNode}}：请立即写入该节点的 agent 配置。</p>
+  <p><code class="num">{{.Token}}</code></p>
+</div>
+{{end}}
+{{if .Error}}<p class="notice notice-error">{{.Error}}</p>{{end}}
+{{if .Notice}}<p class="notice notice-success">{{.Notice}}</p>{{end}}
+
+<h1>节点</h1>
+<div class="card">
+  {{if .Nodes}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>名称</th><th>ASN</th><th>Router ID</th><th>本地地址</th><th>启用</th><th>公钥</th><th></th></tr></thead>
+      <tbody>
+      {{range .Nodes}}
+        <tr>
+          <td>{{.Name}}</td>
+          <td class="num">AS{{.ASN}}</td>
+          <td class="num">{{.RouterID}}</td>
+          <td class="num">{{.LocalAddress}}</td>
+          <td>{{if .Enabled}}<span class="badge badge-ok">是</span>{{else}}<span class="badge badge-bad">否</span>{{end}}</td>
+          <td class="muted">{{if .WireGuardPublicKey}}<code>{{.WireGuardPublicKey}}</code>{{else}}尚未上报{{end}}</td>
+          <td>
+            <form class="inline-form" method="post" action="/admin/nodes/{{.ID}}/rotate-token">
+              <button class="btn btn-inline" type="submit">轮换 token</button>
+            </form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}<p class="muted">还没有节点。用户提交节点申请后在这里批准。</p>{{end}}
+</div>
+{{end}}

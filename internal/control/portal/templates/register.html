@@ -1,0 +1,39 @@
+{{define "body"}}
+<div class="card card-narrow">
+  <h1>注册账户</h1>
+  {{if .Error}}<p class="notice notice-error">{{.Error}}</p>{{end}}
+  {{if .Notice}}<p class="notice notice-success">{{.Notice}}</p>{{end}}
+  {{if .RegistrationOpen}}
+  <p class="muted">注册后即可提交节点申请与对端。ASN 可稍后补充；一个 ASN 只能绑定一个账户。</p>
+  <form method="post" action="/register">
+    <div class="field">
+      <label for="username">用户名</label>
+      <input id="username" name="username" autocomplete="username" value="{{.Form.Username}}" required>
+    </div>
+    <div class="field">
+      <label for="email">邮箱（可空）</label>
+      <input id="email" name="email" type="email" autocomplete="email" value="{{.Form.Email}}">
+    </div>
+    <div class="field">
+      <label for="asn">dn42 ASN（可空，例如 4242420090）</label>
+      <input id="asn" name="asn" inputmode="numeric" value="{{.Form.ASN}}" placeholder="4242420090">
+    </div>
+    <div class="field">
+      <label for="password">密码（至少 10 位）</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" required>
+    </div>
+    <div class="field">
+      <label for="confirm_password">确认密码</label>
+      <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" required>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" type="submit">注册</button>
+      <a class="btn" href="/login">已有账户，去登录</a>
+    </div>
+  </form>
+  {{else}}
+  <p class="notice notice-warning">本实例当前未开放注册，请联系管理员开通账户。</p>
+  <p><a class="btn" href="/login">返回登录</a></p>
+  {{end}}
+</div>
+{{end}}

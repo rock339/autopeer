@@ -1,0 +1,75 @@
+{{define "body"}}
+{{template "admintabs" .}}
+{{if .Token}}
+<div class="card">
+  <h2>新 token（仅显示一次）</h2>
+  <p class="muted">节点 {{.TokenNode}}：请立即写入该节点的 agent 配置。</p>
+  <p><code class="num">{{.Token}}</code></p>
+</div>
+{{end}}
+{{if .Error}}<p class="notice notice-error">{{.Error}}</p>{{end}}
+{{if .Notice}}<p class="notice notice-success">{{.Notice}}</p>{{end}}
+
+<h1>管理概览</h1>
+<div class="stats">
+  <div class="stat-tray"><div class="stat"><span class="stat-value num">{{.Stats.Users}}</span><span class="stat-label">用户账户</span></div></div>
+  <div class="stat-tray"><div class="stat"><span class="stat-value num">{{.Stats.ActiveSessions}}</span><span class="stat-label">活跃会话</span></div></div>
+  <div class="stat-tray"><div class="stat"><span class="stat-value num">{{.Stats.PendingRequests}}</span><span class="stat-label">待审批申请</span></div></div>
+  <div class="stat-tray"><div class="stat"><span class="stat-value num">{{.Stats.Nodes}}</span><span class="stat-label">节点</span></div></div>
+  <div class="stat-tray"><div class="stat"><span class="stat-value num">{{.Stats.Peers}}</span><span class="stat-label">对端</span></div></div>
+  <div class="stat-tray"><div class="stat"><span class="stat-value num">{{.Stats.DeadJobs}}</span><span class="stat-label">死信任务</span></div></div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <h2>待审批节点申请</h2>
+    <a class="btn btn-inline" href="/admin/node-requests">查看全部</a>
+  </div>
+  {{if .Requests}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>名称</th><th>ASN</th><th>申请者</th><th>Router ID</th><th>本地地址</th><th></th></tr></thead>
+      <tbody>
+      {{range .Requests}}
+        <tr>
+          <td>{{.Name}}</td>
+          <td class="num">AS{{.ASN}}</td>
+          <td class="num">AS{{.OwnerASN}}</td>
+          <td class="num">{{.RouterID}}</td>
+          <td class="num">{{.LocalAddress}}</td>
+          <td>
+            <div class="actions">
+              <form method="post" action="/admin/node-requests/{{.ID}}/approve"><button class="btn btn-inline btn-primary" type="submit">批准</button></form>
+              <form method="post" action="/admin/node-requests/{{.ID}}/reject"><button class="btn btn-inline" type="submit">拒绝</button></form>
+            </div>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}<p class="muted">没有待审批的申请。</p>{{end}}
+</div>
+
+<div class="card">
+  <h2>最近操作</h2>
+  {{if .Audit}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>时间</th><th>操作者</th><th>动作</th><th>对象</th><th>详情</th></tr></thead>
+      <tbody>
+      {{range .Audit}}
+        <tr>
+          <td class="num">{{when .CreatedAt}}</td>
+          <td>{{.ActorLabel}}</td>
+          <td class="mono">{{.Action}}</td>
+          <td class="mono">{{if .TargetType}}{{.TargetType}} {{.TargetID}}{{else}}—{{end}}</td>
+          <td class="muted">{{if .Detail}}{{.Detail}}{{else}}—{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}<p class="muted">还没有审计记录。</p>{{end}}
+</div>
+{{end}}

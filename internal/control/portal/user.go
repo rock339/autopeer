@@ -16,11 +16,7 @@ import (
 	"dn42-autopeer/internal/desired"
 )
 
-const (
-	sessionCookieName = "dn42_session"
-	defaultSessionTTL = 12 * time.Hour
-	defaultChallenge  = 10 * time.Minute
-)
+const defaultChallenge = 10 * time.Minute
 
 // UserOptions configures the end-user portal.
 type UserOptions struct {
@@ -28,14 +24,14 @@ type UserOptions struct {
 	Store           *store.DB
 	Verifier        *kioubit.Verifier
 	DemoASN         uint32
-	SessionTTL      time.Duration
 	ChallengeTTL    time.Duration
 	CookieSecure    bool
 	KioubitLoginURL string
 	Now             func() time.Time
 }
 
-// UserPortal serves the login and self-service peering pages.
+// UserPortal serves login, registration, account and self-service peering
+// pages.
 type UserPortal struct {
 	opts  UserOptions
 	pages map[string]*template.Template
@@ -45,9 +41,6 @@ type UserPortal struct {
 func NewUser(opts UserOptions) (*UserPortal, error) {
 	if opts.Service == nil || opts.Store == nil {
 		return nil, errors.New("portal: user portal requires service and store")
-	}
-	if opts.SessionTTL <= 0 {
-		opts.SessionTTL = defaultSessionTTL
 	}
 	if opts.ChallengeTTL <= 0 {
 		opts.ChallengeTTL = defaultChallenge
@@ -66,17 +59,33 @@ func NewUser(opts UserOptions) (*UserPortal, error) {
 func (u *UserPortal) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", u.home)
+
+	mux.HandleFunc("GET /setup", u.setupPage)
+	mux.HandleFunc("POST /setup", u.setupSubmit)
 	mux.HandleFunc("GET /login", u.loginPage)
+	mux.HandleFunc("POST /login", u.loginSubmit)
+	mux.HandleFunc("GET /register", u.registerPage)
+	mux.HandleFunc("POST /register", u.registerSubmit)
+
 	mux.HandleFunc("GET /auth/kioubit/callback", u.kioubitCallback)
 	mux.HandleFunc("POST /auth/kioubit/callback", u.kioubitCallback)
 	mux.HandleFunc("POST /demo/login", u.demoLogin)
 	mux.HandleFunc("POST /auth/logout", u.logout)
+	mux.HandleFunc("POST /logout", u.logout)
+
+	mux.HandleFunc("GET /account", u.accountPage)
+	mux.HandleFunc("POST /account/password", u.changePassword)
+	mux.HandleFunc("POST /account/sessions/revoke-others", u.revokeOtherSessions)
+	mux.HandleFunc("POST /account/sessions/{sessionID}/revoke", u.revokeSession)
+	mux.HandleFunc("POST /account/tokens", u.createToken)
+	mux.HandleFunc("POST /account/tokens/{tokenID}/delete", u.deleteToken)
+
 	mux.HandleFunc("GET /portal", u.dashboard)
 	mux.HandleFunc("POST /portal/preview", u.previewPeer)
 	mux.HandleFunc("POST /portal/peers", u.createPeer)
 	mux.HandleFunc("POST /portal/peers/{peerID}/delete", u.deletePeer)
 	mux.HandleFunc("POST /portal/nodes/request", u.requestNode)
-	return mux
+	return withSameOrigin(mux)
 }
 
 func (u *UserPortal) home(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +93,7 @@ func (u *UserPortal) home(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if _, ok := u.session(r); ok {
+	if _, ok := u.current(r); ok {
 		http.Redirect(w, r, "/portal", http.StatusSeeOther)
 		return
 	}
@@ -92,40 +101,29 @@ func (u *UserPortal) home(w http.ResponseWriter, r *http.Request) {
 }
 
 func (u *UserPortal) loginPage(w http.ResponseWriter, r *http.Request) {
-	u.renderLogin(w, r, http.StatusOK, "")
-}
-
-func (u *UserPortal) renderLogin(w http.ResponseWriter, _ *http.Request, status int, message string) {
-	state, err := u.opts.Store.CreateChallenge("login", u.opts.ChallengeTTL)
-	if err != nil {
-		http.Error(w, "login unavailable", http.StatusInternalServerError)
+	if _, ok := u.current(r); ok {
+		http.Redirect(w, r, "/portal", http.StatusSeeOther)
 		return
 	}
-
-	u.render(w, status, "login", pageData{
-		Title:           "登录",
-		State:           state,
-		Error:           message,
-		Demo:            u.opts.DemoASN != 0,
-		ASN:             u.opts.DemoASN,
-		LoginConfigured: u.opts.Verifier != nil,
-		KioubitLoginURL: u.opts.KioubitLoginURL,
-	})
+	data := u.baseData(r, "登录")
+	data.Nav = "login"
+	data.Next = safeNext(r.URL.Query().Get("next"))
+	u.render(w, http.StatusOK, "login", data)
 }
 
 func (u *UserPortal) kioubitCallback(w http.ResponseWriter, r *http.Request) {
 	if u.opts.Verifier == nil {
-		u.renderLogin(w, r, http.StatusBadRequest, "本部署未配置 Kioubit 公钥")
+		u.renderError(w, r, "login", http.StatusBadRequest, "本部署未配置 Kioubit 公钥")
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		u.renderLogin(w, r, http.StatusBadRequest, "表单无法解析")
+		u.renderError(w, r, "login", http.StatusBadRequest, "表单无法解析")
 		return
 	}
 
 	claims, err := u.opts.Verifier.Verify(r.FormValue("params"), r.FormValue("signature"))
 	if err != nil {
-		u.renderLogin(w, r, http.StatusBadRequest, err.Error())
+		u.renderError(w, r, "login", http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -139,17 +137,20 @@ func (u *UserPortal) kioubitCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !consumed {
-		u.renderLogin(w, r, http.StatusBadRequest, "登录状态无效或已过期，请重试")
+		u.renderError(w, r, "login", http.StatusBadRequest, "登录状态无效或已过期，请重试")
 		return
 	}
 
-	token, err := u.opts.Store.CreateSession(claims.ASN, u.opts.SessionTTL)
+	user, err := u.opts.Store.EnsureASNUser(r.Context(), claims.ASN)
 	if err != nil {
 		http.Error(w, "login unavailable", http.StatusInternalServerError)
 		return
 	}
-	u.setSessionCookie(w, token)
-	http.Redirect(w, r, "/portal", http.StatusSeeOther)
+	if user.Status != store.StatusActive {
+		u.renderError(w, r, "login", http.StatusForbidden, "该 ASN 对应的账户已停用")
+		return
+	}
+	u.issueSession(w, r, user, "login", "/portal")
 }
 
 func (u *UserPortal) demoLogin(w http.ResponseWriter, r *http.Request) {
@@ -157,44 +158,50 @@ func (u *UserPortal) demoLogin(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	token, err := u.opts.Store.CreateSession(u.opts.DemoASN, u.opts.SessionTTL)
+	user, err := u.opts.Store.EnsureASNUser(r.Context(), u.opts.DemoASN)
 	if err != nil {
 		http.Error(w, "login unavailable", http.StatusInternalServerError)
 		return
 	}
-	u.setSessionCookie(w, token)
-	http.Redirect(w, r, "/portal", http.StatusSeeOther)
-}
-
-func (u *UserPortal) logout(w http.ResponseWriter, r *http.Request) {
-	if cookie, err := r.Cookie(sessionCookieName); err == nil {
-		_ = u.opts.Store.DeleteSession(cookie.Value)
-	}
-	u.clearSessionCookie(w)
-	http.Redirect(w, r, "/login", http.StatusSeeOther)
+	u.issueSession(w, r, user, "login", "/portal")
 }
 
 func (u *UserPortal) dashboard(w http.ResponseWriter, r *http.Request) {
-	asn, ok := u.session(r)
+	p, ok := u.current(r)
 	if !ok {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		http.Redirect(w, r, "/login?next=%2Fportal", http.StatusSeeOther)
 		return
 	}
-	data, err := u.portalData(r.Context(), asn)
+	data, err := u.portalData(r.Context(), p.User.ASN)
 	if err != nil {
 		http.Error(w, "portal unavailable", http.StatusInternalServerError)
 		return
 	}
+	data = mergeBase(u.baseData(r, "我的对端"), data)
+	data.Nav = "portal"
 	if r.URL.Query().Get("created") == "1" {
 		data.Notice = "对端已创建并进入下发队列。"
 	}
 	if r.URL.Query().Get("requested") == "1" {
 		data.Notice = "节点申请已提交，等待管理员审批。"
 	}
+	if data.ASN == 0 {
+		data.Error = "账户尚未绑定 ASN，无法创建对端。请提交节点申请或在账户资料中补充 ASN。"
+	}
 	u.render(w, http.StatusOK, "portal", data)
 }
 
 func (u *UserPortal) portalData(ctx context.Context, asn uint32) (pageData, error) {
+	data := pageData{Form: formValues{
+		MTU:             strconv.Itoa(desired.DefaultMTU),
+		EnableIPv4:      true,
+		EnableIPv6:      true,
+		ExtendedNextHop: true,
+	}}
+	if asn == 0 {
+		return data, nil
+	}
+
 	peers, err := u.opts.Store.PeersByASN(ctx, asn)
 	if err != nil {
 		return pageData{}, err
@@ -225,69 +232,76 @@ func (u *UserPortal) portalData(ctx context.Context, asn uint32) (pageData, erro
 		}
 	}
 
-	return pageData{
-		Title:    "我的对端",
-		ASN:      asn,
-		LoggedIn: true,
-		Nodes:    nodes,
-		Peers:    rows,
-		Requests: own,
-		Form: formValues{
-			MTU:             strconv.Itoa(desired.DefaultMTU),
-			EnableIPv4:      true,
-			EnableIPv6:      true,
-			ExtendedNextHop: true,
-		},
-	}, nil
+	data.Nodes = nodes
+	data.Peers = rows
+	data.Requests = own
+	return data, nil
+}
+
+// mergeBase copies the chrome fields while keeping page-specific values.
+func mergeBase(base, specific pageData) pageData {
+	base.Nodes = specific.Nodes
+	base.Peers = specific.Peers
+	base.Requests = specific.Requests
+	base.Preview = specific.Preview
+	base.Form = specific.Form
+	return base
 }
 
 func (u *UserPortal) previewPeer(w http.ResponseWriter, r *http.Request) {
-	asn, ok := u.session(r)
+	p, ok := u.current(r)
 	if !ok {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
+	if p.User.ASN == 0 {
+		u.renderPortalError(w, r, fmt.Errorf("%w: 账户未绑定 ASN", ErrInvalid))
+		return
+	}
 
-	peer, err := peerFromForm(r, asn)
+	peer, err := peerFromForm(r, p.User.ASN)
 	if err != nil {
-		u.renderPortalError(w, r, asn, err)
+		u.renderPortalError(w, r, err)
 		return
 	}
 	preview, err := u.opts.Service.PreviewPeer(r.Context(), peer)
 	if err != nil {
-		u.renderPortalError(w, r, asn, err)
+		u.renderPortalError(w, r, err)
 		return
 	}
 
-	u.render(w, http.StatusOK, "preview", pageData{
-		Title:    "确认对端",
-		ASN:      asn,
-		LoggedIn: true,
-		Preview:  &preview,
-	})
+	base := u.baseData(r, "确认对端")
+	base.Nav = "portal"
+	base.Preview = &preview
+	u.render(w, http.StatusOK, "preview", base)
 }
 
 func (u *UserPortal) createPeer(w http.ResponseWriter, r *http.Request) {
-	asn, ok := u.session(r)
+	p, ok := u.current(r)
 	if !ok {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
+	if p.User.ASN == 0 {
+		u.renderPortalError(w, r, fmt.Errorf("%w: 账户未绑定 ASN", ErrInvalid))
+		return
+	}
 
-	peer, err := peerFromForm(r, asn)
+	peer, err := peerFromForm(r, p.User.ASN)
 	if err != nil {
-		u.renderPortalError(w, r, asn, err)
+		u.renderPortalError(w, r, err)
 		return
 	}
 	if _, _, err := u.opts.Service.CreatePeer(r.Context(), peer); err != nil {
-		u.renderPortalError(w, r, asn, err)
+		u.renderPortalError(w, r, err)
 		return
 	}
+	u.audit(r, p, store.AuditPeerCreated, "peer", fmt.Sprintf("%d/%s", peer.ASN, peer.NodeID), asnDetail(peer.ASN))
 	http.Redirect(w, r, "/portal?created=1", http.StatusSeeOther)
 }
 
 func (u *UserPortal) deletePeer(w http.ResponseWriter, r *http.Request) {
-	asn, ok := u.session(r)
+	p, ok := u.current(r)
 	if !ok {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
@@ -298,21 +312,26 @@ func (u *UserPortal) deletePeer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "portal unavailable", http.StatusInternalServerError)
 		return
 	}
-	if !found || peer.ASN != asn {
+	if !found || peer.ASN != p.User.ASN {
 		http.NotFound(w, r)
 		return
 	}
 	if _, err := u.opts.Service.DeletePeer(r.Context(), peer.ID); err != nil {
-		u.renderPortalError(w, r, asn, err)
+		u.renderPortalError(w, r, err)
 		return
 	}
+	u.audit(r, p, store.AuditPeerDeleted, "peer", peer.ID, asnDetail(peer.ASN))
 	http.Redirect(w, r, "/portal", http.StatusSeeOther)
 }
 
 func (u *UserPortal) requestNode(w http.ResponseWriter, r *http.Request) {
-	asn, ok := u.session(r)
+	p, ok := u.current(r)
 	if !ok {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	if p.User.ASN == 0 {
+		u.renderPortalError(w, r, fmt.Errorf("%w: 账户未绑定 ASN", ErrInvalid))
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -322,8 +341,8 @@ func (u *UserPortal) requestNode(w http.ResponseWriter, r *http.Request) {
 
 	request := store.NodeRequest{
 		Name:          strings.TrimSpace(r.PostFormValue("name")),
-		ASN:           asn,
-		OwnerASN:      asn,
+		ASN:           p.User.ASN,
+		OwnerASN:      p.User.ASN,
 		RouterID:      strings.TrimSpace(r.PostFormValue("router_id")),
 		EndpointHost:  strings.TrimSpace(r.PostFormValue("endpoint_host")),
 		LocalAddress:  strings.TrimSpace(r.PostFormValue("local_address")),
@@ -335,64 +354,35 @@ func (u *UserPortal) requestNode(w http.ResponseWriter, r *http.Request) {
 	request.BirdPeersDir = request.BirdConfigDir + "/peers"
 
 	if err := validateNodeRequest(request); err != nil {
-		u.renderPortalError(w, r, asn, err)
+		u.renderPortalError(w, r, err)
 		return
 	}
 	if _, err := u.opts.Store.CreateNodeRequest(r.Context(), request); err != nil {
-		u.renderPortalError(w, r, asn, err)
+		u.renderPortalError(w, r, err)
 		return
 	}
 	http.Redirect(w, r, "/portal?requested=1", http.StatusSeeOther)
 }
 
-func (u *UserPortal) renderPortalError(w http.ResponseWriter, r *http.Request, asn uint32, cause error) {
-	data, err := u.portalData(r.Context(), asn)
+func (u *UserPortal) renderPortalError(w http.ResponseWriter, r *http.Request, cause error) {
+	p, ok := u.current(r)
+	if !ok {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	data, err := u.portalData(r.Context(), p.User.ASN)
 	if err != nil {
 		http.Error(w, "portal unavailable", http.StatusInternalServerError)
 		return
 	}
+	data = mergeBase(u.baseData(r, "我的对端"), data)
+	data.Nav = "portal"
 	data.Error = cause.Error()
 	status := http.StatusBadRequest
 	if errors.Is(cause, ErrUnavailable) {
 		status = http.StatusServiceUnavailable
 	}
 	u.render(w, status, "portal", data)
-}
-
-func (u *UserPortal) session(r *http.Request) (uint32, bool) {
-	cookie, err := r.Cookie(sessionCookieName)
-	if err != nil || cookie.Value == "" {
-		return 0, false
-	}
-	asn, ok, err := u.opts.Store.Session(cookie.Value)
-	if err != nil || !ok {
-		return 0, false
-	}
-	return asn, true
-}
-
-func (u *UserPortal) setSessionCookie(w http.ResponseWriter, token string) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    token,
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   u.opts.CookieSecure,
-		SameSite: http.SameSiteLaxMode,
-		MaxAge:   int(u.opts.SessionTTL / time.Second),
-	})
-}
-
-func (u *UserPortal) clearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    "",
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   u.opts.CookieSecure,
-		SameSite: http.SameSiteLaxMode,
-		MaxAge:   -1,
-	})
 }
 
 func peerFromForm(r *http.Request, asn uint32) (store.Peer, error) {

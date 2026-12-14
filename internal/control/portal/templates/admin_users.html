@@ -1,0 +1,105 @@
+{{define "body"}}
+{{template "admintabs" .}}
+{{if .Error}}<p class="notice notice-error">{{.Error}}</p>{{end}}
+{{if .Notice}}<p class="notice notice-success">{{.Notice}}</p>{{end}}
+
+<h1>用户管理</h1>
+
+<div class="card">
+  <h2>创建用户</h2>
+  <form method="post" action="/admin/users">
+    <div class="grid">
+      <div class="field"><label for="new_username">用户名</label><input id="new_username" name="username" required></div>
+      <div class="field"><label for="new_email">邮箱（可空）</label><input id="new_email" name="email" type="email"></div>
+      <div class="field"><label for="new_password">初始密码（至少 10 位）</label><input id="new_password" name="password" type="password" autocomplete="new-password" required></div>
+      <div class="field"><label for="new_asn">ASN（可空）</label><input id="new_asn" name="asn" placeholder="4242420090"></div>
+      <div class="field">
+        <label for="new_role">角色</label>
+        <select id="new_role" name="role">
+          <option value="user">普通用户</option>
+          <option value="admin">管理员</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn btn-primary" type="submit">创建用户</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="row">
+    <h2>账户列表</h2>
+    <span class="muted">共 <span class="num">{{.Total}}</span> 个账户</span>
+  </div>
+  <form class="filter" method="get" action="/admin/users">
+    <div class="field"><label for="q">搜索</label><input id="q" name="q" value="{{.Query}}" placeholder="用户名或邮箱"></div>
+    <div class="field">
+      <label for="role">角色</label>
+      <select id="role" name="role">
+        <option value="">全部</option>
+        <option value="admin"{{if eq .RoleFilter "admin"}} selected{{end}}>管理员</option>
+        <option value="user"{{if eq .RoleFilter "user"}} selected{{end}}>普通用户</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="status">状态</label>
+      <select id="status" name="status">
+        <option value="">全部</option>
+        <option value="active"{{if eq .StatusFilter "active"}} selected{{end}}>正常</option>
+        <option value="disabled"{{if eq .StatusFilter "disabled"}} selected{{end}}>已停用</option>
+      </select>
+    </div>
+    <button class="btn" type="submit">筛选</button>
+  </form>
+
+  {{if .Users}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>用户名</th><th>角色</th><th>状态</th><th>ASN</th><th>邮箱</th><th>最近登录</th><th>操作</th></tr></thead>
+      <tbody>
+      {{range .Users}}
+        <tr>
+          <td>{{.Username}}</td>
+          <td>{{if eq .Role "admin"}}<span class="badge badge-ok">管理员</span>{{else}}<span class="badge">用户</span>{{end}}</td>
+          <td>{{if eq .Status "active"}}<span class="badge badge-ok">正常</span>{{else}}<span class="badge badge-bad">已停用</span>{{end}}</td>
+          <td class="num">{{if .ASN}}AS{{.ASN}}{{else}}—{{end}}</td>
+          <td class="muted">{{if .Email}}{{.Email}}{{else}}—{{end}}</td>
+          <td class="num">{{when .LastLoginAt}}</td>
+          <td>
+            <div class="actions">
+              {{if eq .Status "active"}}
+              <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="op" value="disable"><button class="btn btn-inline" type="submit">停用</button></form>
+              {{else}}
+              <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="op" value="enable"><button class="btn btn-inline" type="submit">启用</button></form>
+              {{end}}
+              {{if eq .Role "admin"}}
+              <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="op" value="demote"><button class="btn btn-inline" type="submit">降为用户</button></form>
+              {{else}}
+              <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="op" value="promote"><button class="btn btn-inline" type="submit">设为管理员</button></form>
+              {{end}}
+              <form method="post" action="/admin/users/{{.ID}}"><input type="hidden" name="op" value="delete"><button class="btn btn-inline btn-danger" type="submit">删除</button></form>
+            </div>
+            <form class="filter" method="post" action="/admin/users/{{.ID}}">
+              <input type="hidden" name="op" value="profile">
+              <div class="field"><label for="email-{{.ID}}">邮箱</label><input id="email-{{.ID}}" name="email" value="{{.Email}}"></div>
+              <div class="field"><label for="asn-{{.ID}}">ASN</label><input id="asn-{{.ID}}" name="asn" value="{{if .ASN}}{{.ASN}}{{end}}"></div>
+              <button class="btn btn-inline" type="submit">保存资料</button>
+            </form>
+            <form class="filter" method="post" action="/admin/users/{{.ID}}">
+              <input type="hidden" name="op" value="password">
+              <div class="field"><label for="pw-{{.ID}}">重置密码</label><input id="pw-{{.ID}}" name="password" type="password" autocomplete="new-password"></div>
+              <button class="btn btn-inline" type="submit">重置</button>
+            </form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  <div class="pager">
+    {{if .Offset}}<a class="btn btn-inline" href="/admin/users?q={{urlquery .Query}}&role={{urlquery .RoleFilter}}&status={{urlquery .StatusFilter}}&offset={{.PrevOffset}}">上一页</a>{{end}}
+    <span class="muted">第 <span class="num">{{.Offset}}</span> 条起</span>
+    {{if .HasMore}}<a class="btn btn-inline" href="/admin/users?q={{urlquery .Query}}&role={{urlquery .RoleFilter}}&status={{urlquery .StatusFilter}}&offset={{.NextOffset}}">下一页</a>{{end}}
+  </div>
+  {{else}}<p class="muted">没有匹配的账户。</p>{{end}}
+</div>
+{{end}}

@@ -1,0 +1,106 @@
+{{define "body"}}
+{{if .Announcement}}<p class="notice">{{.Announcement}}</p>{{end}}
+{{if .Error}}<p class="notice notice-error">{{.Error}}</p>{{end}}
+{{if .Notice}}<p class="notice notice-success">{{.Notice}}</p>{{end}}
+
+<div class="card">
+  <div class="row">
+    <h1>我的对端</h1>
+    <span class="muted">AS<span class="num">{{.ASN}}</span></span>
+  </div>
+  {{if .Peers}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>ASN</th><th>节点</th><th>隧道地址</th><th>MTU</th><th>状态</th><th></th></tr></thead>
+      <tbody>
+      {{range .Peers}}
+        <tr>
+          <td class="num">AS{{.Peer.ASN}}</td>
+          <td>{{.NodeName}}</td>
+          <td class="num">{{.Peer.PeerAddress}}</td>
+          <td class="num">{{.Peer.MTU}}</td>
+          <td>{{.Peer.Status}}</td>
+          <td>
+            <form class="inline-form" method="post" action="/portal/peers/{{.Peer.ID}}/delete">
+              <button class="btn btn-inline btn-danger" type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="muted">还没有对端。填写下面的申请表单即可创建。</p>
+  {{end}}
+</div>
+
+<div class="card">
+  <h2>申请对端</h2>
+  <form method="post" action="/portal/preview">
+    <div class="field">
+      <label for="node_id">节点</label>
+      <select id="node_id" name="node_id" required>
+        {{range .Nodes}}{{if .Enabled}}<option value="{{.ID}}">{{.Name}} · AS{{.ASN}}</option>{{end}}{{end}}
+      </select>
+    </div>
+    <div class="grid">
+      <div class="field">
+        <label for="public_key">WireGuard 公钥</label>
+        <input id="public_key" name="public_key" value="{{.Form.PublicKey}}" required>
+      </div>
+      <div class="field">
+        <label for="peer_address">隧道内 BGP 地址</label>
+        <input id="peer_address" name="peer_address" value="{{.Form.PeerAddress}}" placeholder="fe80::90" required>
+      </div>
+      <div class="field">
+        <label for="endpoint">你的 WireGuard 地址（可空）</label>
+        <input id="endpoint" name="endpoint" value="{{.Form.Endpoint}}" placeholder="198.51.100.10:51820">
+      </div>
+      <div class="field">
+        <label for="mtu">MTU</label>
+        <input id="mtu" name="mtu" value="{{if .Form.MTU}}{{.Form.MTU}}{{else}}1420{{end}}" inputmode="numeric">
+      </div>
+      <div class="field">
+        <label for="as_set">as-set（可空）</label>
+        <input id="as_set" name="as_set" value="{{.Form.ASSet}}" placeholder="AS-EXAMPLE">
+      </div>
+      <div class="field">
+        <label for="description">备注（可空）</label>
+        <input id="description" name="description" value="{{.Form.Description}}">
+      </div>
+    </div>
+    <div class="check"><input id="enable_ipv4" type="checkbox" name="enable_ipv4" value="1" {{if .Form.EnableIPv4}}checked{{end}}><label for="enable_ipv4">启用 IPv4（需要 extended next hop）</label></div>
+    <div class="check"><input id="enable_ipv6" type="checkbox" name="enable_ipv6" value="1" {{if .Form.EnableIPv6}}checked{{end}}><label for="enable_ipv6">启用 IPv6</label></div>
+    <div class="check"><input id="extended_next_hop" type="checkbox" name="extended_next_hop" value="1" {{if .Form.ExtendedNextHop}}checked{{end}}><label for="extended_next_hop">IPv4 extended next hop</label></div>
+    <button class="btn btn-primary" type="submit">预览并确认</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>节点申请</h2>
+  {{if .Requests}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>名称</th><th>ASN</th><th>状态</th><th>提交时间</th></tr></thead>
+      <tbody>
+      {{range .Requests}}<tr><td>{{.Name}}</td><td class="num">AS{{.ASN}}</td><td>{{.Status}}</td><td class="num">{{when .CreatedAt}}</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}<p class="muted">没有节点申请记录。</p>{{end}}
+  <form method="post" action="/portal/nodes/request">
+    <div class="grid">
+      <div class="field"><label for="node_name">节点名称</label><input id="node_name" name="name" required></div>
+      <div class="field"><label for="router_id">Router ID</label><input id="router_id" name="router_id" placeholder="172.20.0.1" required></div>
+      <div class="field"><label for="local_address">隧道本地地址</label><input id="local_address" name="local_address" placeholder="fe80::1" required></div>
+      <div class="field"><label for="endpoint_host">公网地址</label><input id="endpoint_host" name="endpoint_host" placeholder="router.example.net"></div>
+      <div class="field"><label for="wireguard_dir">WireGuard 目录</label><input id="wireguard_dir" name="wireguard_dir" value="/etc/wireguard" required></div>
+      <div class="field"><label for="bird_config_dir">BIRD 目录</label><input id="bird_config_dir" name="bird_config_dir" value="/etc/bird/dn42" required></div>
+      <div class="field"><label for="own_prefixes4">自有 IPv4 前缀</label><input id="own_prefixes4" name="own_prefixes4" placeholder="172.20.90.0/24"></div>
+      <div class="field"><label for="own_prefixes6">自有 IPv6 前缀</label><input id="own_prefixes6" name="own_prefixes6" placeholder="fd42:90::/48"></div>
+    </div>
+    <button class="btn" type="submit">提交节点申请</button>
+  </form>
+</div>
+{{end}}

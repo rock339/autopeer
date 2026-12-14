@@ -1,0 +1,114 @@
+{{define "body"}}
+{{if .Error}}<p class="notice notice-error">{{.Error}}</p>{{end}}
+{{if .Notice}}<p class="notice notice-success">{{.Notice}}</p>{{end}}
+
+<div class="card">
+  <h1>账户</h1>
+  <div class="table-wrap">
+    <table class="table">
+      <tbody>
+        <tr><th>用户名</th><td>{{.User.Username}}</td></tr>
+        <tr><th>邮箱</th><td>{{if .User.Email}}{{.User.Email}}{{else}}<span class="muted">未填写</span>{{end}}</td></tr>
+        <tr><th>角色</th><td>{{if .IsAdmin}}<span class="badge badge-ok">管理员</span>{{else}}<span class="badge">普通用户</span>{{end}}</td></tr>
+        <tr><th>ASN</th><td class="num">{{if .User.ASN}}AS{{.User.ASN}}{{else}}<span class="muted">未绑定</span>{{end}}</td></tr>
+        <tr><th>注册时间</th><td class="num">{{when .User.CreatedAt}}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  {{if .IsAdmin}}<p class="actions"><a class="btn" href="/admin">进入管理后台</a></p>{{end}}
+</div>
+
+<div class="card">
+  <h2>修改密码</h2>
+  {{if not .HasPassword}}<p class="notice notice-warning">该账户通过 Kioubit 创建，尚未设置本地密码。设置后即可脱离 Kioubit 登录。</p>{{end}}
+  <form method="post" action="/account/password">
+    {{if .HasPassword}}
+    <div class="field">
+      <label for="current_password">当前密码</label>
+      <input id="current_password" name="current_password" type="password" autocomplete="current-password" required>
+    </div>
+    {{end}}
+    <div class="grid">
+      <div class="field">
+        <label for="new_password">新密码（至少 10 位）</label>
+        <input id="new_password" name="new_password" type="password" autocomplete="new-password" required>
+      </div>
+      <div class="field">
+        <label for="confirm_password">确认新密码</label>
+        <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" required>
+      </div>
+    </div>
+    <button class="btn btn-primary" type="submit">更新密码</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="row">
+    <h2>登录会话</h2>
+    <form class="inline-form" method="post" action="/account/sessions/revoke-others">
+      <button class="btn btn-inline" type="submit">吊销其他所有会话</button>
+    </form>
+  </div>
+  {{if .Sessions}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>创建时间</th><th>最近活动</th><th>来源 IP</th><th>客户端</th><th>状态</th><th></th></tr></thead>
+      <tbody>
+      {{range .Sessions}}
+        <tr>
+          <td class="num">{{when .Session.CreatedAt}}</td>
+          <td class="num">{{when .Session.LastSeenAt}}</td>
+          <td class="num">{{if .Session.IP}}{{.Session.IP}}{{else}}—{{end}}</td>
+          <td class="muted">{{if .Session.UserAgent}}{{.Session.UserAgent}}{{else}}—{{end}}</td>
+          <td>{{if .Current}}<span class="badge badge-ok">当前</span>{{else}}<span class="badge">活跃</span>{{end}}</td>
+          <td>
+            <form class="inline-form" method="post" action="/account/sessions/{{.Session.ID}}/revoke">
+              <button class="btn btn-inline{{if .Current}} btn-danger{{end}}" type="submit">{{if .Current}}退出{{else}}吊销{{end}}</button>
+            </form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}<p class="muted">没有活跃会话。</p>{{end}}
+</div>
+
+<div class="card">
+  <h2>API 令牌</h2>
+  {{if .NewToken}}
+  <p class="notice notice-warning">新令牌只显示一次，请立即保存：<code class="num">{{.NewToken}}</code></p>
+  {{end}}
+  <p class="muted">令牌用于脚本访问 <code>/api/v1</code>，请求头 <code>Authorization: Bearer &lt;token&gt;</code>。删除后立即失效。</p>
+  {{if .Tokens}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>名称</th><th>前缀</th><th>创建时间</th><th>最近使用</th><th>过期</th><th></th></tr></thead>
+      <tbody>
+      {{range .Tokens}}
+        <tr>
+          <td>{{.Name}}</td>
+          <td class="num">{{.Prefix}}…</td>
+          <td class="num">{{when .CreatedAt}}</td>
+          <td class="num">{{when .LastUsedAt}}</td>
+          <td class="num">{{when .ExpiresAt}}</td>
+          <td>
+            <form class="inline-form" method="post" action="/account/tokens/{{.ID}}/delete">
+              <button class="btn btn-inline btn-danger" type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}<p class="muted">还没有令牌。</p>{{end}}
+  <form method="post" action="/account/tokens">
+    <div class="field">
+      <label for="token_name">新令牌名称</label>
+      <input id="token_name" name="name" placeholder="ci-deploy" required>
+    </div>
+    <button class="btn" type="submit">创建令牌</button>
+  </form>
+</div>
+{{end}}

@@ -9,43 +9,6 @@ import (
 	"time"
 )
 
-// CreateSession stores a new session token and returns it.
-func (s *DB) CreateSession(asn uint32, ttl time.Duration) (string, error) {
-	if ttl <= 0 {
-		ttl = 12 * time.Hour
-	}
-	token := newID()
-	now := s.nowMS()
-
-	if _, err := s.db.Exec(`INSERT INTO sessions (token, asn, created_at_ms, expires_at_ms)
-		VALUES (?, ?, ?, ?)`, token, asn, now, now+ttl.Milliseconds()); err != nil {
-		return "", fmt.Errorf("store: create session: %w", err)
-	}
-	return token, nil
-}
-
-// Session resolves a token to its ASN, respecting expiry.
-func (s *DB) Session(token string) (uint32, bool, error) {
-	var asn uint32
-	err := s.db.QueryRow(`SELECT asn FROM sessions WHERE token = ? AND expires_at_ms > ?`,
-		token, s.nowMS()).Scan(&asn)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
-	}
-	if err != nil {
-		return 0, false, fmt.Errorf("store: session: %w", err)
-	}
-	return asn, true, nil
-}
-
-// DeleteSession removes a session token.
-func (s *DB) DeleteSession(token string) error {
-	if _, err := s.db.Exec(`DELETE FROM sessions WHERE token = ?`, token); err != nil {
-		return fmt.Errorf("store: delete session: %w", err)
-	}
-	return nil
-}
-
 // CreateChallenge stores a one-time login challenge.
 func (s *DB) CreateChallenge(purpose string, ttl time.Duration) (string, error) {
 	if ttl <= 0 {

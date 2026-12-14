@@ -1,0 +1,37 @@
+{{define "body"}}
+<div class="card">
+  <h1>确认对端</h1>
+  <p class="muted">确认后会立即生成配置并下发到节点。</p>
+  <div class="table-wrap">
+    <table class="table">
+      <tbody>
+        <tr><th>对端 ASN</th><td class="num">AS{{.Preview.Peer.ASN}}</td></tr>
+        <tr><th>节点</th><td>{{.Preview.Node.Name}}</td></tr>
+        <tr><th>我方 ASN</th><td class="num">AS{{.Preview.OurASN}}</td></tr>
+        <tr><th>我方 BGP 邻居</th><td class="num">{{.Preview.OurLinkLocal}}</td></tr>
+        <tr><th>我方 WireGuard 端点</th><td class="num">{{if .Preview.OurEndpointHost}}{{.Preview.OurEndpointHost}}{{else}}未配置{{end}}</td></tr>
+        <tr><th>我方公钥</th><td><code>{{if .Preview.OurPublicKey}}{{.Preview.OurPublicKey}}{{else}}（尚未上报）{{end}}</code></td></tr>
+        <tr><th>你的隧道地址</th><td class="num">{{.Preview.Peer.PeerAddress}}</td></tr>
+        <tr><th>MTU</th><td class="num">{{.Preview.MTU}}</td></tr>
+        <tr><th>允许的 origin ASN</th><td class="num">{{range $index, $asn := .Preview.Origins}}{{if $index}}, {{end}}{{$asn}}{{end}}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <form method="post" action="/portal/peers">
+    <input type="hidden" name="node_id" value="{{.Preview.Node.ID}}">
+    <input type="hidden" name="public_key" value="{{.Preview.Peer.PublicKey}}">
+    <input type="hidden" name="endpoint" value="{{.Preview.Peer.Endpoint}}">
+    <input type="hidden" name="peer_address" value="{{.Preview.Peer.PeerAddress}}">
+    <input type="hidden" name="as_set" value="{{.Preview.Peer.ASSet}}">
+    <input type="hidden" name="description" value="{{.Preview.Peer.Description}}">
+    <input type="hidden" name="mtu" value="{{.Preview.MTU}}">
+    <input type="hidden" name="enable_ipv4" value="{{if .Preview.Peer.EnableIPv4}}1{{else}}0{{end}}">
+    <input type="hidden" name="enable_ipv6" value="{{if .Preview.Peer.EnableIPv6}}1{{else}}0{{end}}">
+    <input type="hidden" name="extended_next_hop" value="{{if .Preview.Peer.ExtendedNextHop}}1{{else}}0{{end}}">
+    <div class="actions">
+      <button class="btn btn-primary" type="submit">确认创建</button>
+      <a class="btn" href="/portal">返回</a>
+    </div>
+  </form>
+</div>
+{{end}}

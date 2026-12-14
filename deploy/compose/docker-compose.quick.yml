@@ -1,0 +1,31 @@
+name: dn42-autopeer-quick
+
+# 开箱启动：单二进制 + SQLite，无 TLS、无 registry、无 agent。
+# 首次打开 http://127.0.0.1:8080/ 创建管理员；也可以用
+# BOOTSTRAP_ADMIN=admin:密码 docker compose ... up 非交互初始化。
+services:
+  autopeer:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/autopeer.Dockerfile
+    command:
+      - serve
+      - -listen
+      - 0.0.0.0:8080
+      - -db
+      - /var/lib/dn42/control.db
+      - -bootstrap-admin
+      - ${BOOTSTRAP_ADMIN:-}
+    ports:
+      - "8080:8080"
+    volumes:
+      - autopeer-data:/var/lib/dn42
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  autopeer-data:

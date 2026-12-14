@@ -119,6 +119,7 @@ log "starting control on 127.0.0.1:${PORT}"
   -listen "127.0.0.1:${PORT}" \
   -db "$WORK/control.db" \
   -api-token demo-admin \
+  -bootstrap-admin demo:demo-password \
   -registry-repo "$WORK/mirror.git" \
   -registry-remote "$REGISTRY" \
   -roa-file "$WORK/roa.json" \

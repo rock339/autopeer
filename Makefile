@@ -12,11 +12,12 @@ LDFLAGS ?= -s -w \
 	-X dn42-autopeer/internal/version.Commit=$(COMMIT) \
 	-X dn42-autopeer/internal/version.Date=$(BUILD_DATE)
 
-.PHONY: all build release test lint fmt vet bird-check demo drill clean
+.PHONY: all build release test lint fmt vet bird-check demo drill quickstart clean
 
 all: lint test build
 
 build:
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/autopeer ./cmd/autopeer
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/control ./cmd/control
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/agent ./cmd/agent
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN)/dn42ctl ./cmd/dn42ctl
@@ -45,6 +46,10 @@ bird-check:
 
 demo:
 	./scripts/demo.sh
+
+# 单二进制 + SQLite 开箱启动（首次打开 / 完成管理员初始化）。
+quickstart:
+	./scripts/quickstart.sh
 
 # Backup -> restore -> reconcile drill against a throwaway instance.
 drill:

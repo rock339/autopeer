@@ -1,0 +1,43 @@
+{{define "body"}}
+{{if .Announcement}}<p class="notice">{{.Announcement}}</p>{{end}}
+{{if .Error}}<p class="notice notice-error">{{.Error}}</p>{{end}}
+{{if .Notice}}<p class="notice notice-success">{{.Notice}}</p>{{end}}
+<div class="card card-narrow">
+  <h1>登录</h1>
+  <form method="post" action="/login">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <div class="field">
+      <label for="username">用户名</label>
+      <input id="username" name="username" autocomplete="username" value="{{.Form.Username}}" required>
+    </div>
+    <div class="field">
+      <label for="password">密码</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+    </div>
+    <div class="actions">
+      <button class="btn btn-primary" type="submit">登录</button>
+      {{if .RegistrationOpen}}<a class="btn" href="/register">注册账户</a>{{end}}
+    </div>
+  </form>
+  {{if .Demo}}
+  <h2>本地演示</h2>
+  <form method="post" action="/demo/login"><button class="btn" type="submit">以 AS{{.DemoASN}} 演示登录</button></form>
+  {{end}}
+</div>
+
+<div class="card card-narrow">
+  <h2>用 Kioubit 证明 ASN 所有权</h2>
+  {{if .LoginConfigured}}
+  <p class="muted">完成 Kioubit 登录后，把 params 与 signature 粘贴到下面。首次使用会为该 ASN 创建账户，之后可在账户页设置密码并脱离 Kioubit 使用。</p>
+  {{if .KioubitLoginURL}}<p><a class="btn" href="{{.KioubitLoginURL}}">打开 Kioubit 登录</a></p>{{end}}
+  <form method="post" action="/auth/kioubit/callback">
+    <input type="hidden" name="state" value="{{.State}}">
+    <div class="field"><label for="params">params</label><textarea id="params" name="params" required></textarea></div>
+    <div class="field"><label for="signature">signature</label><textarea id="signature" name="signature" required></textarea></div>
+    <button class="btn btn-primary" type="submit">验证并登录</button>
+  </form>
+  {{else}}
+  <p class="muted">本部署未配置 Kioubit 公钥，无法通过 Kioubit 登录；请使用本地账户。</p>
+  {{end}}
+</div>
+{{end}}

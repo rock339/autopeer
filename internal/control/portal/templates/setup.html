@@ -1,0 +1,26 @@
+{{define "body"}}
+<div class="card card-narrow">
+  <h1>初始化管理员</h1>
+  <p class="muted">这是首次启动。创建的第一个账户自动成为管理员，之后请立即在系统设置中确认站点信息。</p>
+  {{if .Error}}<p class="notice notice-error">{{.Error}}</p>{{end}}
+  <form method="post" action="/setup">
+    <div class="field">
+      <label for="username">管理员用户名</label>
+      <input id="username" name="username" autocomplete="username" value="{{.Form.Username}}" required>
+    </div>
+    <div class="field">
+      <label for="email">邮箱（可空）</label>
+      <input id="email" name="email" type="email" autocomplete="email" value="{{.Form.Email}}">
+    </div>
+    <div class="field">
+      <label for="password">密码（至少 10 位）</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" required>
+    </div>
+    <div class="field">
+      <label for="confirm_password">确认密码</label>
+      <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" required>
+    </div>
+    <button class="btn btn-primary" type="submit">创建管理员并进入控制台</button>
+  </form>
+</div>
+{{end}}
