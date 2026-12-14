@@ -1,0 +1,23 @@
+[Unit]
+Description=dn42 Autopeer node agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# The agent must run as root: wg-quick and birdc need network administration.
+User=root
+ExecStart=/usr/local/bin/dn42-agent -config /etc/dn42/agent.json
+Restart=always
+RestartSec=5s
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# Only these trees are writable; the agent refuses paths outside its config.
+ReadWritePaths=/etc/wireguard /etc/bird/dn42 /var/lib/dn42-agent
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

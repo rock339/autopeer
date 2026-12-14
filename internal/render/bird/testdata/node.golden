@@ -1,0 +1,11 @@
+# Managed by dn42-control; kind=bird-node; node=sin1; revision=7; roa=roa-2026-01-01; policy=2026.01.1
+# Node sin1 (AS4242420000).
+
+router id 172.20.0.1;
+log syslog all;
+
+include "/etc/bird/dn42/policy.conf";
+include "/etc/bird/dn42/peers/*.conf";
+
+protocol device dn42_device {
+}

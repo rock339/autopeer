@@ -1,0 +1,13 @@
+bin/
+dist/
+*.test
+*.out
+coverage.txt
+.env
+/state/
+deploy/compose/wireguard.key
+deploy/compose/certs/
+deploy/compose/agent.json
+*.db
+*.db-wal
+*.db-shm

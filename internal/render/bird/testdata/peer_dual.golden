@@ -1,0 +1,58 @@
+# Managed by dn42-control; kind=bird-peer; peer=11111111-2222-3333-4444-555555555555; revision=7; roa=roa-2026-01-01; policy=2026.01.1
+# AS4242420090 on node sin1
+
+define dn42_origins_dn42a1b2c3d4e5 = [ 4242420091, 4242420092 ];
+
+filter dn42_import4_dn42a1b2c3d4e5 {
+  if net.len > 24 then reject "too specific";
+  if !(net ~ dn42_space4) then reject "outside dn42 space";
+  if roa_check(dn42_roa4, net, bgp_path.last) = ROA_INVALID then reject "roa invalid";
+  if bgp_path ~ [DN42_ASN] then reject "as path loop";
+  if !(bgp_path.last ~ dn42_origins_dn42a1b2c3d4e5) then reject "origin not allowed";
+  bgp_local_pref = 100;
+  bgp_large_community.add((DN42_ASN, 1, 1));
+  accept;
+}
+
+filter dn42_export4_dn42a1b2c3d4e5 {
+  if !(net ~ dn42_own4) then reject "not our prefix";
+  if roa_check(dn42_roa4, net, DN42_ASN) = ROA_INVALID then reject "roa invalid";
+  bgp_large_community.add((DN42_ASN, 2, 1));
+  accept;
+}
+
+filter dn42_import6_dn42a1b2c3d4e5 {
+  if net.len > 48 then reject "too specific";
+  if !(net ~ dn42_space6) then reject "outside dn42 space";
+  if roa_check(dn42_roa6, net, bgp_path.last) = ROA_INVALID then reject "roa invalid";
+  if bgp_path ~ [DN42_ASN] then reject "as path loop";
+  if !(bgp_path.last ~ dn42_origins_dn42a1b2c3d4e5) then reject "origin not allowed";
+  bgp_local_pref = 100;
+  bgp_large_community.add((DN42_ASN, 1, 1));
+  accept;
+}
+
+filter dn42_export6_dn42a1b2c3d4e5 {
+  if !(net ~ dn42_own6) then reject "not our prefix";
+  if roa_check(dn42_roa6, net, DN42_ASN) = ROA_INVALID then reject "roa invalid";
+  bgp_large_community.add((DN42_ASN, 2, 1));
+  accept;
+}
+
+protocol bgp dn42a1b2c3d4e5 from dn42_peer {
+  description "AS4242420090 example 'peer'";
+  neighbor fe80::90%dn42a1b2c3d4e5 as 4242420090;
+  source address fe80::1;
+  enable extended messages on;
+  ipv4 {
+    extended next hop on;
+    import filter dn42_import4_dn42a1b2c3d4e5;
+    export filter dn42_export4_dn42a1b2c3d4e5;
+    import limit 1000 action warn;
+  };
+  ipv6 {
+    import filter dn42_import6_dn42a1b2c3d4e5;
+    export filter dn42_export6_dn42a1b2c3d4e5;
+    import limit 500 action warn;
+  };
+}

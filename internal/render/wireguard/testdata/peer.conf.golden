@@ -1,0 +1,17 @@
+# Managed by dn42-control; kind=wireguard; peer=11111111-2222-3333-4444-555555555555; revision=7; roa=roa-2026-01-01; policy=2026.01.1
+# AS4242420090 on node sin1
+
+[Interface]
+PrivateKey = {{WG_PRIVATE_KEY}}
+ListenPort = 20090
+Table = off
+MTU = 1420
+PostUp = ip addr add fe80::1/64 dev %i
+PostDown = ip addr del fe80::1/64 dev %i
+
+[Peer]
+# AS4242420090 example peer
+PublicKey = 0123456789abcdefghijklmnopqrstuvwxyzABCDEFG=
+Endpoint = 198.51.100.10:51820
+PersistentKeepalive = 15
+AllowedIPs = 10.0.0.0/8, 172.20.0.0/14, 172.31.0.0/16, fd00::/8, fe80::/64

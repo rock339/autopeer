@@ -1,0 +1,67 @@
+{
+  "snapshot": {
+    "id": "<commit>",
+    "commit": "<commit>",
+    "parsed_at": "2026-03-04T05:06:07Z",
+    "stats": {
+      "files": 5,
+      "objects": 5,
+      "asns": 1,
+      "routes": 2,
+      "as_sets": 2,
+      "skipped": 0,
+      "conflicts": 0,
+      "warnings": 0
+    }
+  },
+  "asn": {
+    "asn": 4242420090,
+    "as_name": "EXAMPLE-AS",
+    "mnt_by": [
+      "EXAMPLE-MNT"
+    ],
+    "source": "registry",
+    "snapshot_id": "<commit>",
+    "fetched_at": "2026-03-04T05:06:07Z"
+  },
+  "prefixes": [
+    {
+      "prefix": "172.20.90.0/24",
+      "origin": 4242420090,
+      "mnt_by": [
+        "EXAMPLE-MNT"
+      ],
+      "roa": "unknown",
+      "source": "registry",
+      "snapshot_id": "<commit>"
+    },
+    {
+      "prefix": "fd42:90::/48",
+      "origin": 4242420090,
+      "mnt_by": [
+        "EXAMPLE-MNT"
+      ],
+      "roa": "unknown",
+      "source": "registry",
+      "snapshot_id": "<commit>"
+    }
+  ],
+  "as_set": {
+    "name": "AS-EXAMPLE",
+    "members": [
+      {
+        "name": "AS4242420091",
+        "asn": 4242420091
+      },
+      {
+        "name": "AS-EXAMPLE-LEAF"
+      }
+    ],
+    "expanded": [
+      4242420091,
+      4242420092
+    ],
+    "truncated": false,
+    "snapshot_id": "<commit>"
+  }
+}

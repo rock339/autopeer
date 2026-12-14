@@ -1,0 +1,21 @@
+# Example mutual-TLS agent configuration for docker-compose.
+# The token must match the node record created through /admin or /api/v1.
+{
+  "agent_id": "sin1",
+  "control_url": "https://control:8080",
+  "token": "CHANGE-ME",
+  "data_dir": "/var/lib/dn42-agent",
+  "poll_wait_seconds": 20,
+  "command_timeout_seconds": 10,
+  "apply": {
+    "wireguard_dir": "/etc/wireguard",
+    "bird_dir": "/etc/bird/dn42",
+    "wireguard_private_key_file": "/etc/dn42/wireguard.key"
+  },
+  "tls": {
+    "ca_file": "/etc/dn42/tls/ca.pem",
+    "cert_file": "/etc/dn42/tls/agent.pem",
+    "key_file": "/etc/dn42/tls/agent-key.pem",
+    "server_name": "control"
+  }
+}

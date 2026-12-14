@@ -1,0 +1,73 @@
+name: dn42-autopeer
+
+services:
+  control:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/control.Dockerfile
+    command:
+      - -listen
+      - 0.0.0.0:8080
+      - -db
+      - /var/lib/dn42/control.db
+      - -api-token
+      - ${ADMIN_TOKEN:?set ADMIN_TOKEN}
+      - -domain
+      - ${DOMAIN:-localhost}
+      - -registry-repo
+      - /var/lib/dn42/registry.git
+      - -registry-remote
+      - ${REGISTRY_REMOTE:-https://git.dn42.dev/dn42/registry.git}
+      - -roa-file
+      - /var/lib/dn42/roa.json
+      - -registry-poll
+      - 15m
+      - -tls-cert
+      - /etc/dn42/tls/server.pem
+      - -tls-key
+      - /etc/dn42/tls/server-key.pem
+      - -tls-client-ca
+      - /etc/dn42/tls/ca.pem
+    ports:
+      - "127.0.0.1:8443:8080"
+    volumes:
+      - control-data:/var/lib/dn42
+      - ./certs:/etc/dn42/tls:ro
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -fsS
+        - --cacert
+        - /etc/dn42/tls/ca.pem
+        - https://127.0.0.1:8080/healthz
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  agent:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/agent.Dockerfile
+    depends_on:
+      control:
+        condition: service_healthy
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - ./agent.json:/etc/dn42/agent.json:ro
+      - ./wireguard.key:/etc/dn42/wireguard.key:ro
+      - ./certs:/etc/dn42/tls:ro
+      - agent-data:/var/lib/dn42-agent
+      - wireguard:/etc/wireguard
+      - bird:/etc/bird/dn42
+    restart: unless-stopped
+
+volumes:
+  control-data:
+  agent-data:
+  wireguard:
+  bird:

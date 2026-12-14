@@ -1,0 +1,17 @@
+# Managed by dn42-control; kind=bird-policy; node=sin1; revision=7; roa=roa-2026-01-01; policy=2026.01.1
+# Static dn42 policy for AS4242420000.
+
+define DN42_ASN = 4242420000;
+define dn42_space4 = [ 10.0.0.0/8{21,24}, 172.20.0.0/14{21,24}, 172.31.0.0/16{21,24} ];
+define dn42_space6 = [ fd00::/8{44,64} ];
+define dn42_own4 = [ 172.20.90.0/24 ];
+define dn42_own6 = [ fd42:90::/48 ];
+
+roa4 table dn42_roa4;
+roa6 table dn42_roa6;
+
+template bgp dn42_peer {
+  local as DN42_ASN;
+  hold time 240;
+  keepalive time 80;
+}

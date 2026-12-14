@@ -1,0 +1,34 @@
+# Managed by dn42-control; kind=bird-peer; peer=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee; revision=7; roa=roa-2026-01-01; policy=2026.01.1
+# AS4242420093 on node sin1
+
+define dn42_origins_dn42f6e5d4c3b2 = [ 4242420093 ];
+
+filter dn42_import6_dn42f6e5d4c3b2 {
+  if net.len > 48 then reject "too specific";
+  if !(net ~ dn42_space6) then reject "outside dn42 space";
+  if roa_check(dn42_roa6, net, bgp_path.last) = ROA_INVALID then reject "roa invalid";
+  if bgp_path ~ [DN42_ASN] then reject "as path loop";
+  if !(bgp_path.last ~ dn42_origins_dn42f6e5d4c3b2) then reject "origin not allowed";
+  bgp_local_pref = 100;
+  bgp_large_community.add((DN42_ASN, 1, 1));
+  accept;
+}
+
+filter dn42_export6_dn42f6e5d4c3b2 {
+  if !(net ~ dn42_own6) then reject "not our prefix";
+  if roa_check(dn42_roa6, net, DN42_ASN) = ROA_INVALID then reject "roa invalid";
+  bgp_large_community.add((DN42_ASN, 2, 1));
+  accept;
+}
+
+protocol bgp dn42f6e5d4c3b2 from dn42_peer {
+  description "AS4242420093";
+  neighbor fd42:90::2 as 4242420093;
+  source address fd42:90::1;
+  enable extended messages on;
+  ipv6 {
+    import filter dn42_import6_dn42f6e5d4c3b2;
+    export filter dn42_export6_dn42f6e5d4c3b2;
+    import limit 500 action warn;
+  };
+}

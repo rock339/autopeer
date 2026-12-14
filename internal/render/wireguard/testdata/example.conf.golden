@@ -1,0 +1,15 @@
+# Managed by dn42-control; kind=wireguard-example; peer=11111111-2222-3333-4444-555555555555; revision=7; roa=roa-2026-01-01; policy=2026.01.1
+# Your side of the peering with AS4242420000 on node sin1.
+# BGP neighbor on our side: fe80::1 (remote AS 4242420090, local AS 4242420000)
+
+[Interface]
+# PrivateKey = <your-private-key>
+# Address = fe80::90/64
+Table = off
+MTU = 1420
+
+[Peer]
+PublicKey = zyxwvutsrqponmlkjihgfedcba9876543210ZYXWVUT=
+Endpoint = sin1.dn42.example.net:20090
+PersistentKeepalive = 25
+AllowedIPs = 10.0.0.0/8, 172.20.0.0/14, 172.31.0.0/16, fd00::/8, fe80::/64
