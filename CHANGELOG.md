@@ -16,7 +16,8 @@
   - SQLite 持久化（纯 Go 驱动 `modernc.org/sqlite`），节点/对端/任务/会话模型。
   - 每节点单调递增 revision，任务队列支持 latest-wins、退避、死信与租约回收。
   - agent API：长轮询领取 work、结果/漂移/崩溃 journal 回报、token 鉴权。
-  - 管理 API `/api/v1`（Bearer token）：节点增删改、token 轮换、手动 reconcile、死信查询。
+  - 管理 API `/api/v1`（Bearer token）：节点创建/查询、对端增删、节点申请审批、
+    token 轮换、手动 reconcile、死信查询。
   - registry feed：git 快照为主、whois 兜底，定期刷新，暴露就绪与快照年龄。
   - ROA 交叉校验、as-set 展开、对端可用性判定（缺 `aut-num` 时跳过单个对端）。
   - 用户门户 `/portal` 与 Kioubit ASN 登录 `/login`；管理页 `/admin`（Basic auth）。
